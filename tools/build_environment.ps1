@@ -31,8 +31,8 @@ function Set-BuildUserPath {
     [Environment]::SetEnvironmentVariable('Path', $Value, 'User')
 }
 
-function Register-FlutterUserPath {
-    param([string]$Directory)
+function Register-BuildUserPath {
+    param([string]$Directory, [string]$Tool)
 
     $userPath = [string](Get-BuildUserPath)
     $entries = @($userPath -split ';' | ForEach-Object {
@@ -41,10 +41,30 @@ function Register-FlutterUserPath {
     if ($entries -notcontains $Directory.TrimEnd('\')) {
         $updatedPath = if ([string]::IsNullOrWhiteSpace($userPath)) { $Directory } else { "$userPath;$Directory" }
         Set-BuildUserPath $updatedPath
-        Write-Host "[SETUP] Registered Flutter in user PATH: $Directory"
+        Write-Host "[SETUP] Registered $Tool in user PATH: $Directory"
     } else {
-        Write-Host "[READY] Flutter already registered in user PATH: $Directory"
+        Write-Host "[READY] $Tool already registered in user PATH: $Directory"
     }
+}
+
+function Register-FlutterUserPath {
+    param([string]$Directory)
+
+    Register-BuildUserPath -Directory $Directory -Tool 'Flutter'
+}
+
+function Set-BuildUserJavaHome {
+    param([string]$Directory)
+
+    [Environment]::SetEnvironmentVariable('JAVA_HOME', $Directory, 'User')
+}
+
+function Register-JdkUserEnvironment {
+    param([string]$Directory)
+
+    Set-BuildUserJavaHome $Directory
+    Write-Host "[SETUP] Registered user JAVA_HOME: $Directory"
+    Register-BuildUserPath -Directory (Join-Path $Directory 'bin') -Tool 'JDK'
 }
 
 function Find-BuildTool {
@@ -187,6 +207,27 @@ function Initialize-WindowsToolchain {
     Write-Host "[READY] Windows SDK and CMake: $cmake"
 }
 
+function Initialize-WindowsNuget {
+    $directory = Join-Path $env:LOCALAPPDATA 'Programs\NuGet'
+    $nuget = Find-BuildTool 'nuget.exe' @((Join-Path $directory 'nuget.exe'))
+    if (-not $nuget) {
+        Write-Host "[SETUP] NuGet missing; downloading official NuGet 6.0.0 to $directory."
+        [void](New-Item $directory -ItemType Directory -Force)
+        $download = Join-Path $directory 'nuget.download.exe'
+        $nuget = Join-Path $directory 'nuget.exe'
+        try {
+            Save-BuildDownload 'https://dist.nuget.org/win-x86-commandline/v6.0.0/nuget.exe' $download `
+                '04EB6C4FE4213907E2773E1BE1BBBD730E9A655A3C9C58387CE8D4A714A5B9E1'
+            Move-Item -LiteralPath $download -Destination $nuget -Force
+        } finally {
+            if (Test-Path -LiteralPath $download) { Remove-Item -LiteralPath $download -Force }
+        }
+    }
+    Invoke-BuildTool $nuget @('help')
+    Add-BuildToolPath (Split-Path -Parent $nuget)
+    Write-Host "[READY] NuGet: $nuget"
+}
+
 function Initialize-BuildPackages {
     param([string]$ProjectRoot, [string]$Flutter)
 
@@ -214,7 +255,9 @@ function Initialize-AndroidToolchain {
 
     $toolchains = Join-Path $ProjectRoot '.tmp\toolchains'
     [void](New-Item $toolchains -ItemType Directory -Force)
-    $java = Find-BuildTool 'java.exe' @("$toolchains\jdk\bin\java.exe", "$env:JAVA_HOME\bin\java.exe", "$env:ProgramFiles\Android\Android Studio\jbr\bin\java.exe")
+    $programs = Join-Path $env:LOCALAPPDATA 'Programs'
+    $userJdk = Join-Path $programs 'jdk'
+    $java = Find-BuildTool 'java.exe' @("$userJdk\bin\java.exe", "$toolchains\jdk\bin\java.exe", "$env:JAVA_HOME\bin\java.exe", "$env:ProgramFiles\Android\Android Studio\jbr\bin\java.exe")
     if (-not $java) {
         $java = $null
     } else {
@@ -224,22 +267,30 @@ function Initialize-AndroidToolchain {
         } else { $java = $null }
     }
     if (-not $java) {
-        Write-Host '[SETUP] JDK missing; downloading Eclipse Temurin 17.'
+        if (Test-Path -LiteralPath $userJdk) {
+            throw "User JDK is incomplete or outdated at $userJdk. Move it aside or install JDK 17+ there, then rerun the task."
+        }
+        Write-Host "[SETUP] JDK missing; downloading Eclipse Temurin 17 to $userJdk."
         $assets = Read-BuildMetadata 'https://api.adoptium.net/v3/assets/latest/17/hotspot?architecture=x64&image_type=jdk&os=windows'
         $package = $assets[0].binary.package
-        $archive = Join-Path $toolchains 'jdk.zip'
-        $staging = Join-Path $toolchains 'jdk-download'
+        [void](New-Item $programs -ItemType Directory -Force)
+        $archive = Join-Path $programs 'jdk.zip'
+        $staging = Join-Path $programs 'jdk-download'
         try {
             Save-BuildDownload $package.link $archive $package.checksum
             Expand-Archive $archive $staging -Force
             $extracted = Get-ChildItem $staging -Directory | Select-Object -First 1
-            Move-Item $extracted.FullName (Join-Path $toolchains 'jdk')
+            if (-not $extracted -or -not (Test-Path (Join-Path $extracted.FullName 'bin\java.exe'))) {
+                throw 'Downloaded JDK archive does not contain bin\java.exe.'
+            }
+            Move-Item $extracted.FullName $userJdk
         } finally {
             Remove-Item $archive, $staging -Recurse -Force -ErrorAction SilentlyContinue
         }
-        $java = Join-Path $toolchains 'jdk\bin\java.exe'
+        $java = Join-Path $userJdk 'bin\java.exe'
     }
     $env:JAVA_HOME = Split-Path -Parent (Split-Path -Parent $java)
+    Register-JdkUserEnvironment $env:JAVA_HOME
     Set-BuildToolJunction (Join-Path $toolchains 'jdk') $env:JAVA_HOME
     Add-BuildToolPath (Split-Path -Parent $java)
     $sdk = $env:ANDROID_HOME
@@ -309,6 +360,7 @@ function Initialize-BuildEnvironment {
     if ($Target -eq 'Sdk') { return $flutter }
     if ($Target -eq 'Android') { Initialize-AndroidToolchain $ProjectRoot $flutter }
     if ($Target -eq 'Windows') {
+        Initialize-WindowsNuget
         $native = Join-Path $ProjectRoot 'third_party\native'
         $library = if ($Configuration -eq 'Debug') { 'Debug\freetyped.lib' } else { 'Release\freetype.lib' }
         if (-not (Test-Path (Join-Path $native 'freetype\include\ft2build.h')) -or

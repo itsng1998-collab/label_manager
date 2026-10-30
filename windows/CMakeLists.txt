@@ -64,7 +64,8 @@ file(TO_NATIVE_PATH "${GODEX_FONT_HELPER_OUTPUT}" GODEX_FONT_HELPER_OUTPUT_NATIV
 file(TO_NATIVE_PATH "${DOTNET_FRAMEWORK_CSC}" DOTNET_FRAMEWORK_CSC_NATIVE)
 add_custom_command(
   OUTPUT "${GODEX_FONT_HELPER_OUTPUT}"
-  COMMAND "${DOTNET_FRAMEWORK_CSC_NATIVE}" /nologo /target:exe /platform:x86
+  COMMAND "${CMAKE_COMMAND}" -E env "LIB="
+    "${DOTNET_FRAMEWORK_CSC_NATIVE}" /nologo /target:exe /platform:x86
     /optimize+ "/out:${GODEX_FONT_HELPER_OUTPUT_NATIVE}"
     "${GODEX_FONT_HELPER_SOURCE_NATIVE}"
   DEPENDS "${GODEX_FONT_HELPER_SOURCE}"
@@ -74,6 +75,8 @@ add_dependencies(${BINARY_NAME} godex_font_helper)
 
 # Generated plugin build rules, which manage building the plugins and adding
 # them to the application.
+find_program(NUGET NAMES nuget
+  HINTS "$ENV{LOCALAPPDATA}/Programs/NuGet")
 include(flutter/generated_plugins.cmake)
 
 # === Installation ===

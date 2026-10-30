@@ -10,6 +10,10 @@ function Find-Iscc {
         throw "ISCC.exe not found at user-provided path: $UserProvided"
     }
     $candidates = @(
+        "${env:LOCALAPPDATA}\Programs\Inno Setup 7\ISCC.exe",
+        "${env:LOCALAPPDATA}\Inno Setup 7\ISCC.exe",
+        "${env:ProgramFiles}\Inno Setup 7\ISCC.exe",
+        "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
         "${env:LOCALAPPDATA}\Programs\Inno Setup 6\ISCC.exe",
         "${env:LOCALAPPDATA}\Inno Setup 6\ISCC.exe",
         "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -26,14 +30,14 @@ function Find-Iscc {
 }
 
 function Install-InnoSetup {
-    param([string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 6'))
+    param([string]$InstallDir = (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7'))
 
-    $version = '6.5.4'
-    $uri = "https://github.com/jrsoftware/issrc/releases/download/is-6_5_4/innosetup-$version.exe"
-    $expectedHash = 'FA73BF47A4DA250D185D07561C2BFDA387E5E20DB77E4570004CF6A133CC10B1'
+    $version = '7.1.1'
+    $uri = "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-$version-x64.exe"
+    $expectedHash = '8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0'
     $tempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("label_inno_" + [guid]::NewGuid())
     [void](New-Item -ItemType Directory -Path $tempDir)
-    $installer = Join-Path $tempDir "innosetup-$version.exe"
+    $installer = Join-Path $tempDir "innosetup-$version-x64.exe"
     $protocol = [Net.ServicePointManager]::SecurityProtocol
     try {
         Write-Host "[INFO] Inno Setup not found. Downloading official installer: version=$version"

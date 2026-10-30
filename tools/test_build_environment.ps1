@@ -42,6 +42,30 @@ try {
     Assert-Test ((Find-BuildTool 'nonexistent' @("$temp\bin\10.0.26100.0\x64\rc.exe")) -like '*rc.exe') 'explicit tool candidate detected'
     & {
         . $helper
+        $script:userPathFixture = 'C:\Existing'
+        $script:userJavaHomeFixture = $null
+        function Get-BuildUserPath { return $script:userPathFixture }
+        function Set-BuildUserPath { param($Value) $script:userPathFixture = $Value }
+        function Set-BuildUserJavaHome { param($Directory) $script:userJavaHomeFixture = $Directory }
+        $jdk = "$env:LOCALAPPDATA\Programs\jdk"
+        Register-JdkUserEnvironment $jdk
+        Assert-Test ($script:userJavaHomeFixture -eq $jdk -and $script:userPathFixture -eq "C:\Existing;$jdk\bin") 'JDK registers user JAVA_HOME and preserves user PATH'
+        Register-JdkUserEnvironment $jdk
+        Assert-Test ($script:userPathFixture -eq "C:\Existing;$jdk\bin") 'JDK user PATH registration is idempotent'
+        $script:userPathFixture = '%LOCALAPPDATA%\Programs\jdk\bin\'
+        Register-JdkUserEnvironment $jdk.ToUpperInvariant()
+        Assert-Test ($script:userPathFixture -eq '%LOCALAPPDATA%\Programs\jdk\bin\') 'JDK PATH duplicate check expands variables and normalizes case and separator'
+        function Set-BuildUserJavaHome { param($Directory) throw 'JAVA_HOME write failure fixture' }
+        try { Register-JdkUserEnvironment $jdk; throw 'accepted JAVA_HOME failure' }
+        catch { Assert-Test ($_.Exception.Message -eq 'JAVA_HOME write failure fixture') 'JDK JAVA_HOME write failure propagates' }
+        function Set-BuildUserJavaHome { param($Directory) }
+        function Set-BuildUserPath { param($Value) throw 'JDK PATH write failure fixture' }
+        $script:userPathFixture = ''
+        try { Register-JdkUserEnvironment $jdk; throw 'accepted JDK PATH failure' }
+        catch { Assert-Test ($_.Exception.Message -eq 'JDK PATH write failure fixture') 'JDK PATH write failure propagates' }
+    }
+    & {
+        . $helper
         $script:userPathFixture = '%LOCALAPPDATA%\Existing;C:\Other'
         $script:userPathWrites = 0
         function Get-BuildUserPath { return $script:userPathFixture }
@@ -81,6 +105,7 @@ try {
         $script:events = @()
         function Initialize-FlutterSdk { param($ProjectRoot) $script:events += 'sdk'; return 'fixture-flutter' }
         function Initialize-WindowsToolchain { param($ProjectRoot) $script:events += 'windows' }
+        function Initialize-WindowsNuget { $script:events += 'nuget' }
         function Initialize-AndroidToolchain { param($ProjectRoot, $Flutter) $script:events += 'android' }
         function Initialize-BuildPackages { param($ProjectRoot, $Flutter) $script:events += 'packages' }
         Assert-Test ((Initialize-BuildEnvironment $temp -Target Sdk) -eq 'fixture-flutter' -and ($script:events -join ',') -eq 'sdk') 'SDK profile avoids unrelated installations'
@@ -95,7 +120,10 @@ try {
         Write-Fixture "$temp\third_party\native\build\freetype\Release\freetype.lib"
         $script:events = @()
         Initialize-BuildEnvironment $temp -Target Windows -SkipPackages | Out-Null
-        Assert-Test (($script:events -join ',') -eq 'windows,sdk') 'existing native library skips native rebuild and optional pub'
+        Assert-Test (($script:events -join ',') -eq 'windows,sdk,nuget') 'Windows prepares NuGet while existing native library skips native rebuild and optional pub'
+        function Initialize-WindowsNuget { throw 'NuGet failure fixture' }
+        try { Initialize-BuildEnvironment $temp -Target Windows; throw 'accepted NuGet failure' }
+        catch { Assert-Test ($_.Exception.Message -eq 'NuGet failure fixture') 'NuGet failure stops Windows preparation before packages' }
         function Initialize-BuildPackages { param($ProjectRoot, $Flutter) throw 'pub failure fixture' }
         try { Initialize-BuildEnvironment $temp -Target Packages; throw 'accepted pub failure' }
         catch { Assert-Test ($_.Exception.Message -eq 'pub failure fixture') 'package restore failure stops preparation' }
@@ -195,14 +223,150 @@ try {
         $flutter = Join-Path $androidProject 'flutter\bin\flutter.bat'
         Write-Fixture "$androidProject\flutter\packages\flutter_tools\gradle\src\main\kotlin\FlutterExtension.kt" 'val compileSdkVersion: Int = 36; val ndkVersion = "28.2.13676358"'
         $env:ANDROID_HOME = $sdk
+        $script:existingJdkRegistration = $null
+        function Register-JdkUserEnvironment { param($Directory) $script:existingJdkRegistration = $Directory }
         function Find-BuildTool { param($Name, $Candidates) if ($Name -eq 'java.exe') { return $java } }
         $script:sdkPackages = @()
         function Invoke-BuildTool { param($Executable, $Arguments) $script:sdkPackages = $Arguments }
         Initialize-AndroidToolchain $androidProject $flutter
+        Assert-Test ($script:existingJdkRegistration -eq (Split-Path -Parent (Split-Path -Parent $java)) -and
+            -not (Test-Path "$env:LOCALAPPDATA\Programs\jdk")) 'existing JDK is registered and reused without user JDK installation'
         Assert-Test ($script:sdkPackages -contains 'platforms;android-36' -and $script:sdkPackages -contains 'ndk;28.2.13676358') 'Android packages follow installed Flutter requirements'
         Remove-Item "$sdk\licenses\android-sdk-license"
         try { Initialize-AndroidToolchain $androidProject $flutter; throw 'accepted missing license' }
         catch { Assert-Test ($_.Exception.Message -like '*licenses require your acceptance*') 'Android license is not silently accepted' }
+    }
+    & {
+        . $helper
+        $androidProject = Join-Path $temp 'missing-jdk-project'
+        $sdk = Join-Path $androidProject 'sdk'
+        $flutter = Join-Path $androidProject 'flutter\bin\flutter.bat'
+        $jdk = Join-Path $env:LOCALAPPDATA 'Programs\jdk'
+        Write-Fixture "$sdk\cmdline-tools\latest\bin\sdkmanager.bat"
+        Write-Fixture "$sdk\licenses\android-sdk-license"
+        Write-Fixture "$androidProject\flutter\packages\flutter_tools\gradle\src\main\kotlin\FlutterExtension.kt" 'val compileSdkVersion: Int = 36; val ndkVersion = "28.2.13676358"'
+        $env:ANDROID_HOME = $sdk
+        $env:JAVA_HOME = ''
+        $script:jdkDownloads = 0
+        $script:registeredJdk = $null
+        function Find-BuildTool {
+            param($Name, $Candidates)
+            foreach ($candidate in $Candidates) {
+                if ($candidate.StartsWith($temp) -and (Test-Path -LiteralPath $candidate)) { return $candidate }
+            }
+        }
+        function Register-JdkUserEnvironment { param($Directory) $script:registeredJdk = $Directory }
+        function Read-BuildMetadata {
+            param($Uri)
+            Assert-Test ($Uri -like 'https://api.adoptium.net/*/17/*') 'missing JDK requests official Temurin 17 metadata'
+            return @([pscustomobject]@{ binary = [pscustomobject]@{ package = [pscustomobject]@{ link = 'https://fixture/jdk.zip'; checksum = 'fixture-jdk-hash' } } })
+        }
+        function Save-BuildDownload {
+            param($Uri, $Path, $Hash)
+            Assert-Test ($Hash -eq 'fixture-jdk-hash') 'JDK download validates metadata checksum'
+            $script:jdkDownloads++
+            Write-Fixture $Path
+        }
+        function Expand-Archive {
+            param($LiteralPath, $DestinationPath, [switch]$Force)
+            Write-Fixture "$DestinationPath\temurin-17\bin\java.exe"
+            Write-Fixture "$DestinationPath\temurin-17\release" 'JAVA_VERSION="17.0.13"'
+        }
+        function Invoke-BuildTool { param($Executable, $Arguments) }
+        Initialize-AndroidToolchain $androidProject $flutter
+        Assert-Test ((Test-Path "$jdk\bin\java.exe") -and $env:JAVA_HOME -eq $jdk -and
+            ($env:PATH -split ';') -contains "$jdk\bin" -and $script:registeredJdk -eq $jdk) 'missing JDK installs under user Programs and registers selected JDK in process and user environment'
+        Assert-Test ((Get-Item "$androidProject\.tmp\toolchains\jdk").LinkType -eq 'Junction') 'workspace JDK is a junction to user installation'
+        Assert-Test (-not (Test-Path "$env:LOCALAPPDATA\Programs\jdk.zip") -and
+            -not (Test-Path "$env:LOCALAPPDATA\Programs\jdk-download")) 'JDK download and staging are cleaned up'
+        Initialize-AndroidToolchain $androidProject $flutter
+        Assert-Test ($script:jdkDownloads -eq 1) 'existing per-user JDK is reused without download'
+        $otherProject = Join-Path $temp 'shared-jdk-project'
+        Initialize-AndroidToolchain $otherProject $flutter
+        Assert-Test ($script:jdkDownloads -eq 1 -and $env:JAVA_HOME -eq $jdk) 'another workspace reuses user JDK without download'
+        Write-Fixture "$jdk\release" 'JAVA_VERSION="11.0.1"'
+        try { Initialize-AndroidToolchain $otherProject $flutter; throw 'accepted outdated user JDK' }
+        catch { Assert-Test ($_.Exception.Message -like '*User JDK is incomplete or outdated*' -and $script:jdkDownloads -eq 1) 'outdated user JDK gives actionable error without nested installation' }
+    }
+    & {
+        . $helper
+        $script:nugetDownloads = 0
+        $script:nugetChecks = 0
+        $script:usePathNuget = $true
+        function Find-BuildTool {
+            param($Name, $Candidates)
+            if ($script:usePathNuget) { return "$temp\existing-nuget\nuget.exe" }
+            foreach ($candidate in $Candidates) {
+                if (Test-Path -LiteralPath $candidate) { return $candidate }
+            }
+        }
+        function Invoke-BuildTool {
+            param($Executable, $Arguments)
+            Assert-Test ($Executable -like '*nuget.exe' -and $Arguments[0] -eq 'help') 'NuGet readiness checks the selected executable'
+            $script:nugetChecks++
+        }
+        function Save-BuildDownload {
+            param($Uri, $Path, $Hash)
+            Assert-Test ($Uri -eq 'https://dist.nuget.org/win-x86-commandline/v6.0.0/nuget.exe' -and
+                $Hash -eq '04EB6C4FE4213907E2773E1BE1BBBD730E9A655A3C9C58387CE8D4A714A5B9E1') 'NuGet uses plugin-compatible official URL and pinned checksum'
+            $script:nugetDownloads++
+            Write-Fixture $Path
+        }
+        Initialize-WindowsNuget
+        Assert-Test ($script:nugetDownloads -eq 0) 'existing NuGet from PATH skips installation'
+        $script:usePathNuget = $false
+        $nuget = "$env:LOCALAPPDATA\Programs\NuGet\nuget.exe"
+        Initialize-WindowsNuget
+        Assert-Test ((Test-Path $nuget) -and ($env:PATH -split ';') -contains (Split-Path -Parent $nuget)) 'missing NuGet installs under user Programs and enters process PATH'
+        Initialize-WindowsNuget
+        Assert-Test ($script:nugetDownloads -eq 1 -and $script:nugetChecks -eq 3) 'user NuGet is reused and checked without repeat download'
+        Remove-Item -LiteralPath $nuget
+        function Save-BuildDownload { param($Uri, $Path, $Hash) Write-Fixture $Path; throw 'NuGet checksum failure fixture' }
+        try { Initialize-WindowsNuget; throw 'accepted NuGet checksum failure' }
+        catch { Assert-Test ($_.Exception.Message -eq 'NuGet checksum failure fixture' -and
+            -not (Test-Path $nuget) -and -not (Test-Path "$env:LOCALAPPDATA\Programs\NuGet\nuget.download.exe")) 'failed NuGet download is propagated and cannot become a cached executable' }
+        Write-Fixture $nuget
+        function Invoke-BuildTool { param($Executable, $Arguments) throw 'NuGet execution failure fixture' }
+        try { Initialize-WindowsNuget; throw 'accepted broken NuGet' }
+        catch { Assert-Test ($_.Exception.Message -eq 'NuGet execution failure fixture') 'NuGet execution failure stops preparation' }
+    }
+    & {
+        $settingsText = Get-Content (Join-Path $root '.vscode\settings.json') -Raw
+        $settings = ($settingsText -replace ',(\s*[}\]])', '$1') | ConvertFrom-Json
+        $command = $settings.'dart.getFlutterSdkCommand'
+        Assert-Test ($command -is [pscustomobject] -and $command.executable -eq 'powershell.exe') 'Dart SDK command uses executable object instead of unsupported string'
+        Assert-Test ($command.cwd -eq '.' -and $command.args -contains '-SdkPathOnly' -and
+            ($command.args -join ' ') -notmatch '\$\{workspaceFolder\}') 'SDK command uses extension working directory without unsupported variable substitution'
+        $sdkProject = Join-Path $temp 'SDK command project with spaces'
+        $sdkRoot = Join-Path $sdkProject 'fixture Flutter'
+        Write-Fixture "$sdkRoot\bin\flutter.bat"
+        [void](New-Item (Join-Path $sdkProject 'tools') -ItemType Directory -Force)
+        Copy-Item (Join-Path $root 'tools\prepare_build.ps1') (Join-Path $sdkProject 'tools\prepare_build.ps1')
+        Write-Fixture "$sdkProject\tools\build_environment.ps1" @'
+function Initialize-BuildEnvironment {
+    param($ProjectRoot, $Target)
+    if ($Target -ne 'Sdk') { throw 'SDK discovery must not prepare other targets' }
+    Write-Host '[SETUP] fixture setup diagnostics'
+    Write-Output (Join-Path $ProjectRoot 'fixture Flutter\bin\flutter.bat')
+}
+'@
+        Push-Location (Join-Path $sdkProject $command.cwd)
+        try {
+            $commandArgs = @($command.args)
+            $output = @(& $command.executable @commandArgs)
+            $code = $LASTEXITCODE
+            Assert-Test ($code -eq 0 -and $output.Count -eq 1 -and $output[0] -eq $sdkRoot) 'configured SDK command returns exactly one SDK root from workspace path with spaces'
+            Assert-Test ((Get-Content "$sdkProject\.tmp\sdk_prepare.log" -Raw) -match 'fixture setup diagnostics') 'SDK command redirects setup diagnostics to log instead of stdout'
+            Write-Fixture "$sdkProject\tools\build_environment.ps1" "function Initialize-BuildEnvironment { throw 'SDK discovery failure fixture' }"
+            try {
+                $ErrorActionPreference = 'Continue'
+                $failureOutput = & $command.executable @commandArgs 2>&1 | Out-String
+                $failureCode = $LASTEXITCODE
+            } finally { $ErrorActionPreference = 'Stop' }
+            Assert-Test ($failureCode -ne 0 -and $failureOutput -notmatch [regex]::Escape($sdkRoot)) 'configured SDK command fails without returning a success-shaped SDK path'
+            Assert-Test ($failureOutput -match 'SDK discovery failure fixture' -or
+                [System.IO.File]::ReadAllText("$sdkProject\.tmp\sdk_prepare.log") -match 'SDK discovery failure fixture') 'SDK discovery failure remains visible on stderr or in setup log'
+        } finally { Pop-Location }
     }
     $tasks = Get-Content (Join-Path $root '.vscode\tasks.json') -Raw | ConvertFrom-Json
     $launch = Get-Content (Join-Path $root '.vscode\launch.json') -Raw | ConvertFrom-Json

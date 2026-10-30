@@ -1,6 +1,6 @@
 ﻿#Requires -Version 5.1
 [CmdletBinding()]
-param([string]$IsccPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")
+param([string]$IsccPath)
 
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -107,7 +107,9 @@ $global:LASTEXITCODE = 0
     $iss = Get-Content (Join-Path $temp 'inno_setup_installer.iss') -Raw
     Assert-Test ($iss -match '(?m)^AppId=\{\{A1B2C3D4-E5F6-47A8-9ABC-0123456789AB\}\r?$' -and
         $iss -match 'ArchitecturesAllowed=x64compatible' -and $iss -notmatch 'Flags:.*external') 'ISS stable AppId, architecture and embedded runtime'
-    if (-not (Test-Path $IsccPath -PathType Leaf)) { throw "Inno Setup 6.3+ required for ISS validation: $IsccPath" }
+    . (Join-Path $projectRoot 'tools\inno_setup_tools.ps1')
+    $IsccPath = Find-Iscc -UserProvided $IsccPath
+    if (-not $IsccPath) { throw 'Existing Inno Setup 7 or 6.3+ required for ISS validation; tests do not install tools.' }
     $compileOutput = & $IsccPath /Q /O- '/DAppVersion=1.2.3' (Join-Path $temp 'inno_setup_installer.iss') 2>&1 | Out-String
     Assert-Test ($LASTEXITCODE -eq 0) "real ISCC validates ISS ($($compileOutput.Trim()))"
     Remove-Item (Join-Path $release 'vcruntime140.dll')
@@ -156,6 +158,46 @@ function Initialize-BuildEnvironment {
     Assert-Test ($LASTEXITCODE -eq 9 -and (Get-Content (Join-Path $temp 'version.txt') -Raw) -eq '1.0.0') 'build failure propagates without stamping version'
     & {
         . (Join-Path $projectRoot 'tools\inno_setup_tools.ps1')
+        $savedLocal = $env:LOCALAPPDATA
+        $savedProgram = $env:ProgramFiles
+        $savedProgramX86 = ${env:ProgramFiles(x86)}
+        try {
+            $env:LOCALAPPDATA = Join-Path $temp 'inno-local'
+            $env:ProgramFiles = Join-Path $temp 'inno-program'
+            ${env:ProgramFiles(x86)} = Join-Path $temp 'inno-program-x86'
+            function Get-Command { param($Name, $ErrorAction) return $null }
+            function Install-InnoSetup { throw 'unexpected installation for existing compiler' }
+            $locations = @(
+                "$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe",
+                "$env:LOCALAPPDATA\Inno Setup 7\ISCC.exe",
+                "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+                "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe",
+                "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe",
+                "$env:LOCALAPPDATA\Inno Setup 6\ISCC.exe",
+                "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+                "$env:ProgramFiles\Inno Setup 6\ISCC.exe"
+            )
+            foreach ($location in $locations) {
+                [void](New-Item (Split-Path -Parent $location) -ItemType Directory -Force)
+                [System.IO.File]::WriteAllText($location, 'compiler fixture')
+                Assert-Test ((Ensure-InnoSetup) -eq $location) "existing compiler reused without installation: $location"
+                Remove-Item -LiteralPath $location
+            }
+            [System.IO.File]::WriteAllText($locations[0], 'compiler 7 fixture')
+            [System.IO.File]::WriteAllText($locations[4], 'compiler 6 fixture')
+            Assert-Test ((Ensure-InnoSetup) -eq $locations[0]) 'Inno 7 preferred when both 7 and 6 exist'
+            Assert-Test ((Ensure-InnoSetup -UserProvided $locations[4]) -eq $locations[4]) 'explicit Inno 6 path overrides automatic Inno 7 preference'
+            Remove-Item -LiteralPath $locations[0], $locations[4]
+            function Get-Command { param($Name, $ErrorAction) return [pscustomobject]@{ Source = 'fixture-path-iscc' } }
+            Assert-Test ((Ensure-InnoSetup) -eq 'fixture-path-iscc') 'existing compiler from PATH reused'
+        } finally {
+            $env:LOCALAPPDATA = $savedLocal
+            $env:ProgramFiles = $savedProgram
+            ${env:ProgramFiles(x86)} = $savedProgramX86
+        }
+    }
+    & {
+        . (Join-Path $projectRoot 'tools\inno_setup_tools.ps1')
         $script:installCalls = 0
         function Find-Iscc { param([string]$UserProvided) return 'existing-iscc' }
         function Install-InnoSetup { $script:installCalls++ }
@@ -174,22 +216,89 @@ function Initialize-BuildEnvironment {
         try { Ensure-InnoSetup -UserProvided (Join-Path $temp 'missing\ISCC.exe'); throw 'accepted invalid override' }
         catch { Assert-Test ($_.Exception.Message -like 'ISCC.exe not found at user-provided path:*') 'invalid explicit IsccPath does not trigger installation' }
         $script:processCalls = 0
-        function Invoke-WebRequest { param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec) [System.IO.File]::WriteAllText($OutFile, 'installer fixture') }
+        function Invoke-WebRequest {
+            param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec)
+            Assert-Test ($Uri -eq 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe') 'missing Inno downloads pinned official Inno 7 x64'
+            [System.IO.File]::WriteAllText($OutFile, 'installer fixture')
+        }
         function Get-FileHash { param($LiteralPath, $Algorithm) return [pscustomobject]@{ Hash = 'WRONG' } }
         function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) $script:processCalls++; return [pscustomobject]@{ ExitCode = 0 } }
         try { Install-InnoSetup -InstallDir (Join-Path $temp 'inno'); throw 'accepted invalid hash' }
         catch { Assert-Test ($_.Exception.Message -like '*SHA256 mismatch*' -and $script:processCalls -eq 0) 'download hash mismatch never executes installer' }
-        function Get-FileHash { param($LiteralPath, $Algorithm) return [pscustomobject]@{ Hash = 'FA73BF47A4DA250D185D07561C2BFDA387E5E20DB77E4570004CF6A133CC10B1' } }
+        function Get-FileHash { param($LiteralPath, $Algorithm) return [pscustomobject]@{ Hash = '8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0' } }
         function Start-Process {
             param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru)
             Assert-Test ($Wait -and $PassThru -and $ArgumentList -contains '/CURRENTUSER' -and
                 $ArgumentList -contains '/VERYSILENT' -and $ArgumentList -contains '/NORESTART') 'automatic install is silent, current-user and waits for completion'
+            Assert-Test ($ArgumentList -contains ('/DIR="{0}"' -f (Join-Path $env:LOCALAPPDATA 'Programs\Inno Setup 7'))) 'new Inno installs under user Programs Inno Setup 7'
             return [pscustomobject]@{ ExitCode = 0 }
         }
-        Install-InnoSetup -InstallDir (Join-Path $temp 'inno')
+        Install-InnoSetup
         function Start-Process { param($FilePath, $ArgumentList, [switch]$Wait, [switch]$PassThru) return [pscustomobject]@{ ExitCode = 5 } }
         try { Install-InnoSetup -InstallDir (Join-Path $temp 'inno'); throw 'accepted failed installer' }
         catch { Assert-Test ($_.Exception.Message -like '*installation failed. ExitCode=5') 'nonzero installer exit code is rejected' }
+    }
+    & {
+        . (Join-Path $projectRoot 'tools\windows_build_tools.ps1')
+        $installation = Ensure-WindowsBuildTools -InstallIfMissing $false
+        $cmake = Join-Path $installation.InstallationPath 'Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
+        if (-not (Test-Path -LiteralPath $cmake)) { throw "CMake required for helper build validation: $cmake" }
+        $cmakeText = Get-Content (Join-Path $projectRoot 'windows\CMakeLists.txt') -Raw
+        $start = $cmakeText.IndexOf('set(GODEX_FONT_HELPER_SOURCE')
+        $end = $cmakeText.IndexOf('# Generated plugin build rules')
+        Assert-Test ($start -ge 0 -and $end -gt $start) 'production Godex helper CMake rule is available for isolated compilation'
+        $nugetRule = [regex]::Match($cmakeText, '(?s)find_program\(NUGET NAMES nuget\s+HINTS "[^"]+"\)')
+        Assert-Test $nugetRule.Success 'production CMake searches user NuGet independently of prelaunch PATH'
+        $helperSource = Join-Path $temp 'helper source'
+        $helperBuild = Join-Path $temp 'helper build'
+        [void](New-Item (Join-Path $helperSource 'godex_font_helper') -ItemType Directory -Force)
+        $program = Join-Path $helperSource 'godex_font_helper\Program.cs'
+        Copy-Item (Join-Path $projectRoot 'windows\godex_font_helper\Program.cs') $program
+        $project = @'
+cmake_minimum_required(VERSION 3.14)
+cmake_policy(VERSION 3.14...3.25)
+project(helper_regression LANGUAGES NONE)
+set(BINARY_NAME regression_app)
+add_custom_target(${BINARY_NAME})
+'@
+        $project += "`n" + $cmakeText.Substring($start, $end - $start) + "`n" + $nugetRule.Value + "`n"
+        $project += 'file(WRITE "${CMAKE_BINARY_DIR}/nuget-path.txt" "${NUGET}")'
+        [System.IO.File]::WriteAllText((Join-Path $helperSource 'CMakeLists.txt'), $project, $utf8)
+        $local = Join-Path $temp 'helper local'
+        $nuget = Join-Path $local 'Programs\NuGet\nuget.exe'
+        [void](New-Item (Split-Path -Parent $nuget) -ItemType Directory -Force)
+        [System.IO.File]::WriteAllText($nuget, 'NuGet discovery fixture', $utf8)
+        $savedLib = $env:LIB
+        try {
+            $env:LIB = "$temp\missing\atlmfc\lib\x64;lib\um\x64"
+            $expectedLib = $env:LIB
+            $baseline = & "$env:WINDIR\Microsoft.NET\Framework\v4.0.30319\csc.exe" /nologo /target:exe /platform:x86 "/out:$temp\baseline_helper.exe" $program 2>&1 | Out-String
+            Assert-Test ($LASTEXITCODE -eq 0 -and $baseline -match 'CS1668') 'unisolated C# compiler reproduces invalid native LIB warning'
+            $configure = & $cmake -E env "LOCALAPPDATA=$local" $cmake -S $helperSource -B $helperBuild -G 'Visual Studio 17 2022' -A x64 '-DNUGET=NUGET-NOTFOUND' 2>&1 | Out-String
+            Assert-Test ($LASTEXITCODE -eq 0) "isolated production CMake configures ($($configure.Trim()))"
+            $foundNuget = Get-Content (Join-Path $helperBuild 'nuget-path.txt') -Raw
+            Assert-Test ($foundNuget.Replace('/', '\') -eq $nuget) "separate CMake process finds user NuGet without inheriting task PATH (found=$foundNuget expected=$nuget)"
+            $build = & $cmake --build $helperBuild --config Debug --target godex_font_helper 2>&1 | Out-String
+            Assert-Test ($LASTEXITCODE -eq 0 -and $build -notmatch 'CS1668') "production Godex helper compiles without native LIB warnings ($($build.Trim()))"
+            Assert-Test ($env:LIB -eq $expectedLib) 'helper compile leaves parent native LIB unchanged'
+            $helperExe = Join-Path $helperBuild 'godex_font_helper.exe'
+            $helperBytes = [System.IO.File]::ReadAllBytes($helperExe)
+            $offset = [BitConverter]::ToInt32($helperBytes, 0x3C)
+            Assert-Test ([BitConverter]::ToUInt16($helperBytes, $offset + 4) -eq 0x014C) 'Godex helper retains required x86 architecture'
+            try {
+                $ErrorActionPreference = 'Continue'
+                $usage = & $helperExe 2>&1 | Out-String
+                $usageCode = $LASTEXITCODE
+            } finally { $ErrorActionPreference = 'Stop' }
+            Assert-Test ($usageCode -eq 2 -and $usage -match 'usage: godex_font_helper') 'compiled helper preserves argument validation without loading printer components'
+            [System.IO.File]::WriteAllText($program, 'invalid C# fixture', $utf8)
+            try {
+                $ErrorActionPreference = 'Continue'
+                $failedBuild = & $cmake --build $helperBuild --config Debug --target godex_font_helper 2>&1 | Out-String
+                $failedBuildCode = $LASTEXITCODE
+            } finally { $ErrorActionPreference = 'Stop' }
+            Assert-Test ($failedBuildCode -ne 0 -and $failedBuild -match 'error') 'C# compile failure still propagates through CMake'
+        } finally { $env:LIB = $savedLib }
     }
     Write-Host "SUCCESS: $passed Windows release checks passed."
 } finally {

@@ -1,5 +1,29 @@
 # SESSION HANDOFF
 
+## 완료: Dart SDK 자동 탐색 명령 설정 오류 수정 (1.8.27)
+- 설치된 Dart-Code 3.146.0 package schema/실행 구현 확인: getFlutterSdkCommand는 문자열이 아닌 executable/args/cwd 객체를 요구. `${workspaceFolder}` 명령 문자열 치환도 지원하지 않음.
+- `.vscode/settings.json`을 객체 형식으로 변경, cwd "." 기준 `tools\prepare_build.ps1` 실행. 기존 SDK 설치/선택과 stdout SDK경로 전용 계약 유지. 공백 경로·진단 로그·실패전파를 설정 그대로 실행하는 격리회귀 추가.
+- PS5.1/PS7 각각 환경92/92 통과(`tmp/test_sdk_command_{ps51,ps7}.log`), 변경파일 diagnostics 오류없음 및 diff 공백검사 통과. 실제 설정의 executable/args/cwd 그대로 실행하여 exit0/stdout 단일 `C:\Flutter` 및 bin/flutter.bat 존재 확인. VS Code 창 다시 로드 후 SDK 재탐색 확인 필요, 앱/DB/프린터 미실행.
+- pubspec 1.8.26→1.8.27 PATCH(기존 IDE 설정 호환성 수정), README 형식 및 다중루트 cwd 주의 기록. 사용자 요청으로 저장소 로컬 Git 작성자 설정 완료, 이전 커밋 blocker 해소. 이번 세션 JDK/Inno/NuGet/C# 빌드/SDK설정 관련9파일 통합 커밋 진행. 사용자 `lib/core/app.dart` 제외, push 없음.
+
+## 완료: VS Code Windows 실행/빌드 NuGet 및 CS1668 경고 수정 (1.8.26)
+- 사용자 Ctrl+F5 빌드 로그: permission_handler_windows CMake의 NuGet 미탐색 안내, godex_font_helper C# 컴파일의 native LIB 경로(atlmfc/불완전 SDK) CS1668 경고.
+- Windows 공통 준비에 NuGet 사전 준비/실행 확인 추가. VS Code preLaunchTask의 프로세스 PATH는 앱 빌드 프로세스에 상속되지 않으므로 프로젝트 CMake도 사용자 설치 경로를 직접 탐색.
+- godex helper C# 컴파일에만 LIB를 비워 무관한 C++ 검색경로가 유입되지 않게 수정. C++ 도구/전역 LIB는 변경하지 않고 경고 무시 옵션도 추가하지 않음.
+- PS5.1/PS7 각각 환경86/86 + 배포51/51 통과. 잘못된 native LIB로 실제 CS1668 재현 후 production CMake 규칙으로 경고 없이 x86 helper 빌드, 부모 LIB 불변/인자오류2/컴파일 실패전파 확인. 별도 CMake 프로세스에서 사용자 NuGet 탐색 확인. 첫 fixture의 NuGet 검사실패는 루트의 CMake policy baseline 누락 때문이며 동일 policy 적용 후 통과. 임시경로에 대한 MSB8029는 격리 테스트에서만 발생, 실제 앱 빌드는 해당 경고 없음.
+- 실제 `powershell -NoProfile -File tools/prepare_build.ps1 -Target Windows` 성공: 공식 NuGet 6.0.0 고정SHA256 검증 후 `%LOCALAPPDATA%\Programs\NuGet\nuget.exe` 설치/실행확인, 기존 도구 재사용 및 pub get 완료. 별도 PS7 재준비에서도 재다운로드 없이 실행확인. 루트 CMakeCache의 NUGET도 이 경로 확인.
+- 실제 `C:\Flutter\bin\flutter.bat build windows --debug --no-pub` 성공(43.9초), Debug EXE ProductVersion/FileVersion 1.8.26. 전체 빌드 로그에서 `Nuget.exe not found`와 CS1668 모두 없음. 앱/DB/프린터는 실행하지 않음.
+- 로그 `tmp/test_vscode_nuget_{environment,release}_{ps51,ps7}.log`, `tmp/vscode_windows_{prepare,debug}_1.8.26.log`, `tmp/vscode_nuget_reuse_1.8.26.log`(Git 제외). 격리fixture 및 진단용 임시파일 정리 완료, 변경파일 diagnostics 오류없음 및 diff 공백검사 통과.
+- pubspec 1.8.25→1.8.26 PATCH: Windows 빌드 의존성 사전준비 및 C# 컴파일 환경 경고 수정, 앱·데이터 계약 변경 없음. README 갱신. 세션 통합 커밋에 포함, 사용자 `lib/core/app.dart` 제외.
+
+## 완료: JDK 사용자 설치/환경변수 및 Inno Setup 7 지원 (1.8.25)
+- JDK 미설치 시 `%LOCALAPPDATA%\Programs\jdk`에 설치하고 기존 JDK도 재사용. 사용자 확인 완료: 현재 사용자 JAVA_HOME + 사용자 PATH 영구 등록(시스템 전체 변경 없음).
+- Inno Setup 7/6 기존 설치를 재사용(7 우선), 둘 다 없으면 공식 7.1.1 x64를 `%LOCALAPPDATA%\Programs\Inno Setup 7`에 설치. 사용자 경로 정정 반영. 공식 다운로드 및 winget manifest SHA256 대조.
+- 최종 검증 완료: PS5.1/PS7 각각 환경76/76 + 배포41/41 통과. 기존 JDK 재사용, 사용자 설치/다른 작업영역 재사용/환경변수·PATH 중복·실패전파/임시파일 정리, 기존 Inno 7/6의 8위치·7우선·명시경로·PATH 재사용 및 7 다운로드/고정해시/기본설치위치/실패 검증. 실제 기존 `C:\Program Files\Inno Setup 7\ISCC.exe`로 ISS 컴파일도 통과. 다운로드/설치/사용자 환경변수 저장은 모의 격리.
+- 명령: 각 shell `-NoProfile -File tools/test_build_environment.ps1`, `-NoProfile -File tools/test_windows_release.ps1`. 로그 `tmp/test_jdk_inno7_{environment,release}_{ps51,ps7}.log`(Git 제외), 테스트 임시fixture 자동정리. 변경파일 diagnostics 오류없음 및 `git diff --check` 통과.
+- pubspec 1.8.24→1.8.25 PATCH: 기존 빌드환경 설치/탐색/사용자 설정 정책 조정, 앱·데이터 계약 변경 없음. README 갱신. 실제 SDK 설치·사용자 환경변수 저장·앱/DB/프린터 실행 없음. 사용자 `lib/core/app.dart` 보존.
+- 세션 통합 커밋에 포함. Git 작성자 미설정 blocker는 사용자 요청의 저장소 로컬 설정으로 해소. 사용자 `lib/core/app.dart` 보존·커밋 제외.
+
 ## 완료: 사용자 Flutter 설치 및 PATH 영구 등록 (1.8.24)
 - tools/build_environment.ps1: 신규/구버전 Flutter는 %LOCALAPPDATA%\Programs\Flutter에 설치하고 다음 실행/다른작업영역에서도 우선 재사용. 기존 다른 경로 SDK는 유지, 사용자SDK 구버전은 같은 위치 갱신. 설치대상과 선택 SDK를 SETUP/READY 로그에 기록.
 - 추가 요청의 등록범위는 사용자 질문도구로 확인 완료: 시스템 전체가 아닌 현재 사용자 PATH 선택. Get/Set-BuildUserPath와 Register-FlutterUserPath로 기존값 보존/환경변수·대소문자·끝구분자 기준 중복 방지 및 실패전파. 선택된 SDK bin을 작업프로세스와 사용자 PATH에 적용. 관리자권한 불필요, 시스템 PATH 변경 없음.
