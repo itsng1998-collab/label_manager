@@ -4,7 +4,7 @@
 - 설치된 Dart-Code 3.146.0 package schema/실행 구현 확인: getFlutterSdkCommand는 문자열이 아닌 executable/args/cwd 객체를 요구. `${workspaceFolder}` 명령 문자열 치환도 지원하지 않음.
 - `.vscode/settings.json`을 객체 형식으로 변경, cwd "." 기준 `tools\prepare_build.ps1` 실행. 기존 SDK 설치/선택과 stdout SDK경로 전용 계약 유지. 공백 경로·진단 로그·실패전파를 설정 그대로 실행하는 격리회귀 추가.
 - PS5.1/PS7 각각 환경92/92 통과(`tmp/test_sdk_command_{ps51,ps7}.log`), 변경파일 diagnostics 오류없음 및 diff 공백검사 통과. 실제 설정의 executable/args/cwd 그대로 실행하여 exit0/stdout 단일 `C:\Flutter` 및 bin/flutter.bat 존재 확인. VS Code 창 다시 로드 후 SDK 재탐색 확인 필요, 앱/DB/프린터 미실행.
-- pubspec 1.8.26→1.8.27 PATCH(기존 IDE 설정 호환성 수정), README 형식 및 다중루트 cwd 주의 기록. 사용자 요청으로 저장소 로컬 Git 작성자 설정 완료, 이전 커밋 blocker 해소. 이번 세션 JDK/Inno/NuGet/C# 빌드/SDK설정 관련9파일 통합 커밋 진행. 사용자 `lib/core/app.dart` 제외, push 없음.
+- pubspec 1.8.26→1.8.27 PATCH(기존 IDE 설정 호환성 수정), README 형식 및 다중루트 cwd 주의 기록. 사용자 요청으로 저장소 로컬 Git 작성자 설정 완료, 이전 커밋 blocker 해소. **이번 세션 JDK/Inno/NuGet/C# 빌드/SDK설정 관련9파일 통합 커밋 완료: `a314266c`**. 사용자 `lib/core/app.dart` 제외, push 없음. 이 해시 기록은 후속 문서 전용 커밋이며 버전 재증가 없음.
 
 ## 완료: VS Code Windows 실행/빌드 NuGet 및 CS1668 경고 수정 (1.8.26)
 - 사용자 Ctrl+F5 빌드 로그: permission_handler_windows CMake의 NuGet 미탐색 안내, godex_font_helper C# 컴파일의 native LIB 경로(atlmfc/불완전 SDK) CS1668 경고.
