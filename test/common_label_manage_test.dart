@@ -9,6 +9,8 @@ import 'package:flutter/services.dart';
 import 'package:fortune_sheet/fortune_sheet.dart';
 import 'package:image/image.dart' as image;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tabbed_view/tabbed_view.dart';
+import 'package:label_manager/home_page_manager.dart';
 import 'package:label_manager/features/item/application/item_image_preview.dart';
 import 'package:label_manager/features/label_sheet/application/label_sheet_save_codec.dart';
 import 'package:label_manager/features/label_sheet/application/common_label_connections.dart';
@@ -675,6 +677,86 @@ void main() {
     expect(command.originalColumnsById[1]!.column.width, 31);
     expect(command.updatedColumns.single.column.width, 33);
     expect(command.changedKeysByColumnId[1], {'width'});
+  });
+
+  testWidgets('column save refreshes cached common-label checks without replacing draft', (
+    tester,
+  ) async {
+    final previousColumns = TColumn.datas;
+    final previousSpecial = TColumnSpecial.datas;
+    addTearDown(() {
+      TColumn.datas = previousColumns;
+      TColumnSpecial.datas = previousSpecial;
+    });
+    final loaded = _storedColumn('TEST', typeCode: TColumnType.TYPE_BASE)
+      ..useMissingKeywordCheck = true;
+    TColumn.datas = [loaded];
+    TColumnSpecial.datas = [];
+    const labelSize = LabelSize(labelSizeId: 10, brandId: 1, labelSizeName: 'test');
+    final lifecycle = LabelSheetEditingLifecycleController();
+    final dirtyChanges = <bool>[];
+    CommonLabelManage buildContent() => CommonLabelManage(
+      key: const ValueKey('common-label-test'),
+      title: '공용라벨관리',
+      labelSize: labelSize,
+      editingLifecycleController: lifecycle,
+      onSheetDirtyChanged: dirtyChanges.add,
+    );
+    final tab = TabData(
+      value: 'common_label',
+      text: '공용라벨관리',
+      content: buildContent(),
+      closable: false,
+      keepAlive: true,
+    );
+    final tabs = TabbedViewController([tab]);
+    addTearDown(tabs.dispose);
+    late StateSetter rebuildHost;
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: StatefulBuilder(builder: (context, setState) {
+        rebuildHost = setState;
+        return TabbedView(controller: tabs);
+      }),
+    )));
+    await tester.pumpAndSettle();
+    final sheetController =
+        tester.widget<FortuneSheetApp>(find.byType(FortuneSheetApp)).controller!;
+    sheetController.setCellValue(0, 0, '미저장 라벨');
+    await tester.pumpAndSettle();
+    lifecycle.markDirty();
+    await tester.pump();
+    final originalWorkbench = tester.state(find.byType(LabelSheetWorkbench));
+    expect(dirtyChanges, contains(true));
+    expect(tester.widget<LabelSheetPage>(find.byType(LabelSheetPage))
+        .requiredChecks.single.checked, isTrue);
+
+    TColumn.datas = [loaded.copyWith(
+      columnName: '최신 항목명',
+      useMissingKeywordCheck: false,
+      persistedMissingKeywordCheck: false,
+    )];
+    refreshCommonLabelTabContent(controller: tabs, buildContent: buildContent);
+    rebuildHost(() {});
+    await tester.pumpAndSettle();
+    final usedTable = tester.widget<FortuneTable<TColumnBase>>(
+      find.byType(FortuneTable<TColumnBase>).last,
+    );
+    expect(usedTable.rows.single.useMissingKeywordCheck, isFalse);
+    expect(usedTable.rows.single.columnName, '최신 항목명');
+    final page = tester.widget<LabelSheetPage>(find.byType(LabelSheetPage));
+    expect(page.requiredChecks.single.checked, isFalse);
+    expect(page.requiredKeywords, isEmpty);
+    expect(tester.state(find.byType(LabelSheetWorkbench)), same(originalWorkbench));
+    expect(
+      tester.widget<FortuneSheetApp>(find.byType(FortuneSheetApp)).controller,
+      same(sheetController),
+    );
+    expect(sheetController.getCellValue(0, 0), '미저장 라벨');
+    expect(dirtyChanges.last, isTrue);
+    expect(tabs.selectedIndex, 0);
+    expect(tester.takeException(), isNull);
   });
 
   test('successful required-check snapshot advances only matching DB baselines', () {

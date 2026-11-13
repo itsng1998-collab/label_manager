@@ -244,6 +244,15 @@ void completeItemRefreshCommand({
 }
 
 @visibleForTesting
+void refreshCommonLabelTabContent({
+  required TabbedViewController controller,
+  required Widget? Function() buildContent,
+}) {
+  final tab = controller.getTabByValue('common_label');
+  if (tab != null) tab.content = buildContent();
+}
+
+@visibleForTesting
 Offset itemPreviewBottomRightTarget({
   required Rect tableRect,
   required double scrollbarThickness,
@@ -3364,6 +3373,11 @@ class _HomePageManagerState extends State<HomePageManager> {
       return false;
     }
     TColumn.datas = columns;
+    refreshCommonLabelTabContent(
+      controller: _tabController,
+      buildContent: () =>
+          _buildTabs().firstWhere((tab) => tab.value == 'common_label').content,
+    );
     setState(() {});
     return true;
   }
