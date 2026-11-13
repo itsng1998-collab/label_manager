@@ -184,6 +184,30 @@ void main() {
     expect(resolver.resolve(barcode).displayText, '/#TEXT1/TEST1');
   });
 
+  for (final caption in ['', '#TEST']) {
+    test('empty barcode scan source is explained without using caption "$caption"', () {
+      final barcode = _column(
+        id: 1, keyword: 'BARCODE', name: '바코드',
+        type: TColumnType.TYPE_BARCODE, caption: caption,
+      );
+      final result = ItemCodeDataResolver(
+        itemName: '', columns: [
+          barcode, _column(id: 2, keyword: 'TEST', name: '기본'),
+        ],
+        columnValue: (id) => id == 1 ? '' : '1238',
+      ).resolve(barcode);
+
+      expect(result.data, isEmpty);
+      expect(result.displayText, caption.isEmpty ? '' : '1238');
+      expect(result.barcodeFormatId, 'code128');
+      expect(result.error, contains('스캔 원본값이 비어 있습니다'));
+      expect(result.error, contains('바코드 값을 입력'));
+      if (caption.isNotEmpty) {
+        expect(result.error, contains('하단 글자만 변경'));
+      }
+    });
+  }
+
   test('barcode caption supports literals and token boundaries', () {
     final barcode = _column(
       id: 1, keyword: 'BARCODE', name: '바코드',

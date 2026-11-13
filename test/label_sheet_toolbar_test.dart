@@ -808,6 +808,76 @@ void main() {
     expect(labelSheetDecodeWorkbookSave(encoded).activeSheet.images.single.extraFields['barcodeText'], 'template');
   });
 
+  test('matching barcode captions explain empty scan source and never reuse valid image', () async {
+    final previousColumns = TColumn.datas;
+    final previousContents = TColumnContent.datas;
+    addTearDown(() {
+      TColumn.datas = previousColumns;
+      TColumnContent.setDatas(previousContents);
+    });
+    TColumn.datas = [
+      _testColumn(7, 'BARCODE').copyWith(
+        columnType: const TColumnType(code: TColumnType.TYPE_BARCODE, name: '바코드', order: 1),
+        userDefineBarcodeText: '#TEST', showBarcodeNum: true,
+      ),
+      _testColumn(8, 'TEST'),
+    ];
+    final encoded = labelSheetEncodeWorkbookSave(FortuneWorkbook(sheets: [
+      FortuneSheet(id: 'label', name: 'Label', images: const [
+        FortuneImage(id: 'barcode', src: 'data:image/png;base64,OLD=',
+          left: 10, top: 20, width: 120, height: 60,
+          extraFields: {
+            'fortuneBarcode': true, fortuneBarcodeObjectIdExtraKey: '#BARCODE',
+            'barcodeText': 'template', 'barcodeFormatId': 'code128',
+            'barcodeShowText': true,
+          }),
+      ]),
+    ]));
+    for (final (scan, caption) in [
+      ('123', '1238'), ('', '1238'), ('1234', '11'), ('', '11'), ('123', '1238'),
+    ]) {
+      final values = {7: scan, 8: caption};
+      TColumnContent.setDatas({
+        for (final entry in values.entries)
+          ColumnItemKey(columnId: entry.key, itemId: 10): TColumnContent(
+            colContentId: entry.key, columnId: entry.key, itemId: 10,
+            editable: true, dataString: entry.value),
+      });
+      final preview = debugItemOutputPreviewForTesting(
+        item: _testItemOfMarket(), labelSize: _testLabelSizeWithFormData(encoded),
+        elementText: '',
+      ).workbook!;
+      final image = preview.activeSheet.images.single;
+      expect(image.extraFields['barcodeText'], scan);
+      expect(image.extraFields['barcodeDisplayText'], caption);
+      FortuneBarcodeRequest? request;
+      final rendered = await debugRenderItemOutputPreviewBarcodesForTesting(
+        preview, renderer: (input) async {
+          request = input;
+          return FortuneBarcodeRenderResult(bytes: Uint8List.fromList([1, 2, 3]));
+        },
+      );
+      if (scan.isEmpty) {
+        expect(image.extraFields['itemCodeError'], contains('스캔 원본값이 비어 있습니다'));
+        expect(image.extraFields['itemCodeError'], contains('하단 글자만 변경'));
+        expect(debugItemCodePreviewMessagesForTesting(preview).single.error, isTrue);
+        expect(request, isNull);
+        expect(image.src, isNot('data:image/png;base64,OLD='));
+        expect(rendered.activeSheet.images.single.src, image.src);
+      } else {
+        expect(image.extraFields['itemCodeError'], isNull);
+        expect(request!.text, scan);
+        expect(request!.humanReadableText, caption);
+        expect(rendered.activeSheet.images.single.src, isNot(image.src));
+      }
+      expect(values, {7: scan, 8: caption});
+    }
+    final restored = labelSheetDecodeWorkbookSave(encoded).activeSheet.images.single;
+    expect(restored.extraFields['barcodeText'], 'template');
+    expect(restored.extraFields.containsKey('itemCodeError'), isFalse);
+    expect(TColumn.datas!.first.userDefineBarcodeText, '#TEST');
+  });
+
   for (final showCode in [true, false]) {
     test('GS1 SSCC display $showCode keeps raw data through preview and print projection', () async {
       final previousColumns = TColumn.datas;

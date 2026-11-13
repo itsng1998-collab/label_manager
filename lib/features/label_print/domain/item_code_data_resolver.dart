@@ -212,15 +212,21 @@ class ItemCodeDataResolver {
         warning: sourceWarning,
       );
     }
+    final error = column.typeCode == TColumnType.TYPE_BARCODE &&
+            column.createType == QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT &&
+            payload.data.isEmpty
+        ? '${column.columnName}의 스캔 원본값이 비어 있습니다. '
+            '품목의 바코드 값을 입력하세요.'
+            '${column.barcodeCaption.isEmpty ? '' : ' 사용자 정의 text는 하단 글자만 변경하며 스캔값을 대신하지 않습니다.'}'
+        : sourceError ??
+            '${column.columnName} 데이터를 $requestedFormat 형식으로 표시할 수 없습니다.';
     return _result(
       column,
       data: payload.data,
       displayText: payload.text,
       formatId: requestedFormat,
       warning: sourceWarning,
-      error:
-          sourceError ??
-          '${column.columnName} 데이터를 $requestedFormat 형식으로 표시할 수 없습니다.',
+      error: error,
     );
   }
 
