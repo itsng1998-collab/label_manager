@@ -52,8 +52,12 @@ final List<FortuneBarcodeFormatOption> labelSheetBarcodeFormats = [
 }
 
 Future<FortuneBarcodeRenderResult?> labelSheetBarcodeRenderer(
-  FortuneBarcodeRequest request,
-) async {
+  FortuneBarcodeRequest request, {
+  zxing.Encode Function({
+    required String contents,
+    required zxing.EncodeParams params,
+  })? encoder,
+}) async {
   final format = _labelSheetBarcodeFormatValues[request.formatId];
   if (format == null) {
     return null;
@@ -73,13 +77,14 @@ Future<FortuneBarcodeRenderResult?> labelSheetBarcodeRenderer(
     'output=$width x $height bodyHeight=$bodyHeight '
     'source=$sourceWidth x $sourceHeight drawable=$drawableWidth x $bodyHeight',
   );
-  final result = zxing.zx.encodeBarcode(
+  final result = (encoder ?? zxing.zx.encodeBarcode)(
     contents: request.text,
     params: zxing.EncodeParams(
       format: format,
       width: sourceWidth,
       height: sourceHeight,
-      margin: 0,
+      // Keep the QR quiet zone between the symbol and its caption.
+      margin: request.formatId == 'qrCode' ? 4 : 0,
       eccLevel: zxing.EccLevel.low,
     ),
   );
@@ -87,18 +92,27 @@ Future<FortuneBarcodeRenderResult?> labelSheetBarcodeRenderer(
   if (!result.isValid || data == null) {
     return null;
   }
+  final encodedWidth = result.width;
+  final encodedHeight = result.height;
+  if (encodedWidth == null ||
+      encodedHeight == null ||
+      encodedWidth <= 0 ||
+      encodedHeight <= 0 ||
+      encodedWidth * encodedHeight != data.length) {
+    throw StateError('바코드 인코더가 올바르지 않은 이미지 크기를 반환했습니다.');
+  }
+  // ZXing can enlarge the bitmap when the requested height cannot hold a QR.
   final barcode = labelSheetDecodeEncodedBarcodeImage(
     data,
-    width: sourceWidth,
-    height: sourceHeight,
-    inferWidthFromLength: _labelSheetLinearBarcodeFormatIds.contains(
-      request.formatId,
-    ),
+    width: encodedWidth,
+    height: encodedHeight,
   );
   final scaledBarcode = imglib.copyResize(
     barcode,
     width: drawableWidth,
     height: bodyHeight,
+    maintainAspect: !_labelSheetLinearBarcodeFormatIds.contains(request.formatId),
+    backgroundColor: imglib.ColorRgb8(255, 255, 255),
     interpolation: imglib.Interpolation.nearest,
   );
   final bodyBounds = _labelSheetBarcodeInkVerticalBounds(scaledBarcode);

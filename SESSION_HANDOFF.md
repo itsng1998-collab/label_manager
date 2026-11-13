@@ -1,5 +1,14 @@
 # SESSION HANDOFF
 
+## 완료: QR 사람이 읽는 텍스트 하단 잘림 (1.8.39)
+- 공용라벨/품목 공통 renderer: 텍스트 영역은 이미 예약했지만 native encode 결과를 요청 width/height로 읽어 더 큰 bitmap의 하단을 자름. 실제 반환 width/height로 전체를 읽고, 누락·잘못된 치수/byte 수 불일치는 명시적 오류 처리. native buffer는 반드시 정사각이라는 가정 없이 처리함.
+- 2D bitmap을 비율 유지 fit하고 QR 4-module quiet zone으로 하단 글자와 분리. 기존 개체 폭·높이/폰트/scan data/1D 지정 막대 높이 유지. 글자 표시를 켜면 남은 영역에 맞춰 QR이 작아질 수 있음. README에 동작/검증 방법 기록.
+- 40x40 상·하단 marker fixture 수정 전 가로120·세로12 ink로 실패/수정 후 통과. 실제 native QR는 치수/비율 수정만으로 글자 표시 PNG decode가 실패하는 caption 인접 문제도 확인하여, QR 여백 적용 후 원래 ITEM payload decode 성공.
+- QR/DataMatrix × 명시높이/자동높이 × 표시/미표시 8조합의 전체 body/별도 caption/native decode와 native 치수 오류 회귀 포함. 관련 barcode/QR/GS1/2D **기본47/47·native47/47 통과**(동일47개 테스트, 중복 집계하지 않음). native 플래그 HEIGHT/2D/GS1을 모두 켜 실제 저장 템플릿→품목 렌더 및 인쇄용 이미지 변환도 확인, 실물인쇄 없음.
+- 변경2개 Dart analyze 오류·경고 없음, 기존 material deprecation info2개만 유지. 새 unnecessary_import 제거, git diff --check 통과. 1.8.38→1.8.39 PATCH(국소 bitmap/배치 오류 수정, 저장/API 호환 유지), 관련5파일 분리커밋 예정.
+- native Debug decoder가 CWD에 thresholds_new.pnm을 생성함(이번 테스트 160x177 fixture 치수와 생성시각 확인). 새 회귀의 동기 native decode만 고유 임시 디렉터리로 격리하고 finally로 CWD 복원/임시 폴더 제거. 격리 후 focused 기본/native 각2/2·analyze 재통과, root 생성물 시각 불변 확인 후 이번 생성물·실행 로그 제거 완료.
+- 운영DB/앱/실물인쇄 실행하지 않음. 다음 사용자 확인: 공용라벨 QR 연결 삽입/속성의 글자 표시 켜기→저장→품목관리에서 전체 QR/하단 글자 분리 확인. 사용자 app.dart/lock4개 유지·제외.
+
 ## 완료: 2D바코드 연결 ID 적용 및 속성 종료 오류 (1.8.38)
 - 제출 로그 버전1.8.22. 저장된 workbook2개 비교: 직접삽입 #2DBARCODE/qrCode/ITEM은 유지되지만, 연결안함1234/code128 개체는 두 저장 모두 barcodeObjectId 없음. 품목 미리보기의 직접삽입 QR은 실제렌더 성공하므로 삽입 자체의 전면 실패로 단정하지 않음.
 - 일반 renderer 성공의 실제 속성 UI 연결/codec/재선택은 수정 전에도 통과. 연결ID-only가 이미지 재생성 성공에 종속되는 경로와, 제출로그의 property dispose→unregisterActiveObjectPropertyDraft→notifyListeners가 locked tree의 AnimatedBuilder에 setState하는 예외 확인.

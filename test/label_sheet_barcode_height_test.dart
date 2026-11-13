@@ -1,8 +1,10 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_zxing/flutter_zxing.dart' as zxing;
 import 'package:fortune_sheet/fortune_sheet.dart' hide Rect;
 import 'package:image/image.dart' as image;
 import 'package:label_manager/features/label_sheet/application/label_sheet_barcode_renderer.dart';
@@ -221,6 +223,190 @@ Future<void> _applyProperties(WidgetTester tester, FortuneSheetController contro
 }
 
 void main() {
+  testWidgets('QR caption keeps the complete square bitmap above its text', (
+    tester,
+  ) async {
+    const native = bool.fromEnvironment('BARCODE_HEIGHT_NATIVE');
+    for (final format in ['qrCode', 'dataMatrix']) {
+      for (final requestedHeight in [74.0, 0.0]) {
+        for (final showText in [false, true]) {
+          final request = FortuneBarcodeRequest(
+            text: 'ITEM',
+            formatId: format,
+            width: 120,
+            height: requestedHeight,
+            rotation: 0,
+            moduleScale: 3,
+            barHeight: 46.6,
+            showHumanReadableText: showText,
+            humanReadableFontSize: 17.266,
+          );
+          final textPainter = TextPainter(
+            text: const TextSpan(
+              text: 'ITEM',
+              style: TextStyle(fontSize: 17.266, height: 1),
+            ),
+            maxLines: 1,
+            textDirection: TextDirection.ltr,
+          )..layout();
+          final captionHeight = showText ? textPainter.height.ceil() : 0;
+          final expectedHeight = requestedHeight > 0 ? 74 : 120 + captionHeight;
+          final bodyHeight = expectedHeight - captionHeight;
+          textPainter.dispose();
+          final result = await tester.runAsync(
+            () => labelSheetBarcodeRenderer(
+              request,
+              encoder: ({required contents, required params}) {
+                if (requestedHeight > 0) {
+                  expect(params.width, greaterThan(params.height));
+                }
+                if (native) {
+                  final encoded = zxing.zx.encodeBarcode(
+                    contents: contents,
+                    params: params,
+                  );
+                  expect(encoded.isValid, isTrue);
+                  expect(encoded.width, greaterThanOrEqualTo(params.width));
+                  expect(encoded.height, greaterThanOrEqualTo(params.height));
+                  if (format == 'qrCode' && showText && requestedHeight > 0) {
+                    expect(encoded.height, greaterThan(params.height));
+                  }
+                  expect(
+                    encoded.data!.length,
+                    encoded.width! * encoded.height!,
+                  );
+                  return encoded;
+                }
+                // A square matrix larger than the requested height, with distinct
+                // top/bottom markers so truncation cannot pass as a valid body.
+                final data = Uint8List(40 * 40)..fillRange(0, 40 * 40, 255);
+                data.fillRange(0, 4 * 40, 0);
+                data.fillRange(36 * 40, 40 * 40, 0);
+                return zxing.Encode(
+                  true,
+                  params.format,
+                  contents,
+                  data,
+                  data.length,
+                  null,
+                  width: 40,
+                  height: 40,
+                );
+              },
+            ),
+          );
+          expect(result, isNotNull);
+          expect(result!.pixelWidth, 120);
+          expect(result.pixelHeight, expectedHeight);
+          final png = image.decodePng(result.bytes)!;
+          var left = png.width;
+          var right = -1;
+          var top = bodyHeight;
+          var bottom = -1;
+          for (var y = 0; y < bodyHeight; y++) {
+            for (var x = 0; x < png.width; x++) {
+              final pixel = png.getPixel(x, y);
+              if (pixel.a > 0 && pixel.r < 128) {
+                if (x < left) left = x;
+                if (x > right) right = x;
+                if (y < top) top = y;
+                if (y > bottom) bottom = y;
+              }
+            }
+          }
+          expect(bottom, greaterThanOrEqualTo(top));
+          expect(right - left + 1, closeTo(bottom - top + 1, 1));
+          expect(result.bodyTop, top);
+          expect(result.bodyHeight, bottom - top + 1);
+          if (!native) {
+            expect(top, 0);
+            expect(bottom, bodyHeight - 1);
+          }
+          expect(
+            png.any(
+              (pixel) => pixel.y >= bodyHeight && pixel.a > 0 && pixel.r < 128,
+            ),
+            showText,
+          );
+          if (native) {
+            final padded = image.Image(
+              width: png.width + 40,
+              height: png.height + 40,
+            )..clear(image.ColorRgb8(255, 255, 255));
+            image.compositeImage(padded, png, dstX: 20, dstY: 20);
+            final originalDirectory = Directory.current;
+            final decodeDirectory = Directory.systemTemp.createTempSync(
+              'label-manager-barcode-decode-',
+            );
+            late final zxing.Code decoded;
+            try {
+              // Debug native DLLs may write threshold images in the CWD.
+              Directory.current = decodeDirectory;
+              decoded = zxing.zx.readBarcode(
+                Uint8List.fromList(
+                  padded.map((pixel) => pixel.r.toInt()).toList(),
+                ),
+                zxing.DecodeParams(
+                  width: padded.width,
+                  height: padded.height,
+                  format: format == 'qrCode'
+                      ? zxing.Format.qrCode
+                      : zxing.Format.dataMatrix,
+                  tryHarder: true,
+                ),
+              );
+            } finally {
+              Directory.current = originalDirectory;
+              decodeDirectory.deleteSync(recursive: true);
+            }
+            expect(
+              decoded.isValid,
+              isTrue,
+              reason:
+                  '$format height=$requestedHeight showText=$showText '
+                  'body=$left,$top..$right,$bottom: $decoded',
+            );
+            expect(decoded.text, 'ITEM');
+          }
+        }
+      }
+    }
+  });
+
+  test(
+    'barcode renderer rejects missing or inconsistent native dimensions',
+    () async {
+      for (final dimensions in [
+        (width: null, height: null),
+        (width: 0, height: 1),
+        (width: 40, height: 40),
+      ]) {
+        await expectLater(
+          labelSheetBarcodeRenderer(
+            const FortuneBarcodeRequest(
+              text: 'ITEM',
+              formatId: 'qrCode',
+              width: 120,
+              height: 74,
+              rotation: 0,
+            ),
+            encoder: ({required contents, required params}) => zxing.Encode(
+              true,
+              params.format,
+              contents,
+              Uint8List(1),
+              1,
+              null,
+              width: dimensions.width,
+              height: dimensions.height,
+            ),
+          ),
+          throwsStateError,
+        );
+      }
+    },
+  );
+
   testWidgets('barcode font combo selects installed fonts and preserves typed legacy font', (tester) async {
     final requests = <FortuneBarcodeRequest>[];
     final controller = await _pumpCanvas(tester, requests, withPanel: true,
