@@ -1,14 +1,16 @@
 # SESSION HANDOFF
 
-## 진행: GS1이 일반 바코드로 인식
+## 완료: GS1이 일반 바코드로 인식 (1.8.40)
 - 제출 로그의 실제120×60.0189 geometry 검증 완료. GS1-128 최소 bitmap 폭138 보존(배치 폭120/높이60/막대38 유지·caption X비율 보정), DM quiet zone 1module 추가. 작은 DM의 Dart 감지 실패는 독립 native가 전체 caption 포함 PNG를 정확한 GS1 HRI로 읽는 것과 구분함. 불필요한 DM 정수배 확대 실험은 제거. 120px 회귀는 native 전용, 큰 크기 회귀에서 AIM3종 직접확인 유지.
 - 제출 로그1.8.22/이미지의 Data Matrix ]d1→정상]d2 확인. resolver는 AI/값/구분자를 조합하지만 GS1 여부가 renderer에 전달되지 않으며 flutter_zxing EncodeParams에는 GS1 모드가 없음.
-- 실제 FNC1/GS1 QR 모드 지원 encoder를 GS1 경로에만 추가하고 CODE128/QR/DataMatrix 외 UI·resolver에서 차단 예정. 일반 바코드 경로/스캔값/사용자 변경 유지, 운영DB·실물인쇄 미실행.
-- 기존 사용자 pubspec.lock 변경은 보존하면서 새 의존성 lock 변경만 분리 예정. 구현 및 AIM 식별자/가변 AI 구분자 roundtrip 검증 진행.
+- 실제 FNC1/GS1 QR 모드 지원 encoder를 GS1 경로에만 추가하고 CODE128/QR/DataMatrix 외 UI·resolver에서 차단 완료. 일반 바코드 경로/스캔값/사용자 변경 유지, 운영DB·실물인쇄 미실행.
+- 기존 사용자 pubspec.lock 변경은 보존하면서 새 의존성 charset/zxing_lib16줄만 분리 커밋 완료.
 - GS1 전용 zxing_lib encoder 추가(일반 native 경로 유지), CODE128 선두/구분 FNC1·QR first-position·DM compact GS1 설정. gs1BarcodeFormats 공통 whitelist, request/연결옵션/저장 metadata/품목 projection/속성 렌더 전달. GS1↔일반 연결-only도 bitmap 재생성, 일반↔일반 기존 metadata-only 유지.
 - 실제 PNG의 ]C1/]Q3/]d2 및 AI 구분자 roundtrip 통과. QR alpha의 %→%% 처리 추가. Dart 디코더가 %% 뒤 마지막 문자를 누락하는 별도 library bug 확인, 독립 native decoder는 GS1으로 인식해 (01)/(10) HRI와 LOT%X 원문을 보존함. 일반 ]C0/]Q1/]d1 native 경로도 유지 확인.
-- GS1 삽입/속성 허용3형식, 기존 저장라벨3형식→품목GS1 전달, 연결mode전환/codec/undo 회귀 focused5/5 통과. 변경14Dart analyze 신규 오류·경고 없음, 기존 canvas unused warning10/material info11만 유지. 1.8.39→1.8.40 PATCH/README 반영, 최종 회귀 및 lock 부분stage 진행.
-- 최종 관련7파일 선택 회귀 기본171통과/native전용2skip·native173통과. 실제 재현GTIN/AI구분자/말미%/3AIM·일반형식/삽입/속성/품목·인쇄이미지 변환 포함. 변경14Dart analyze 오류·신규경고 없음(기존 warning10/info11), 공백검사·범위stage/커밋 진행. root lock 새 charset/zxing_lib16줄만 이미 stage, 사용자 기존lock4개/app.dart 보존.
+- GS1 삽입/속성 허용3형식, 기존 저장라벨3형식→품목GS1 전달, 연결mode전환/codec/undo 회귀 focused5/5 통과. 1.8.39→1.8.40 PATCH(기존 라벨/API 호환을 유지하는 GS1 인코딩 국소 수정)/README 반영.
+- 최종 관련7파일 선택 회귀 기본171통과/native전용2skip·native173통과. 실제 재현GTIN/AI구분자/말미%/3AIM·일반형식/삽입/속성/품목·인쇄이미지 변환 포함. 변경14Dart analyze 오류·신규경고 없음(기존 warning10/info11). 최종 소규모 포맷 후 GS1 focused native3/3 및 공백검사 재통과.
+- **관련18파일 분리커밋 완료: `d9e99666`**, push 없음. 사용자 기존lock4개/app.dart만 dirty 유지. 해시 기록 후속 handoff 전용 커밋은 버전 재증가 없음.
+- 다음 사용자 확인: 세 GS1 연결 개체를 저장한 뒤 품목 GTIN을 입력하여 미리보기/실물 스캐너의 GS1 판독 확인. 실물 출력/스캐너 앱 확인은 미실행이며 화면에서 작은 개체는 실제 인쇄 크기·해상도별 판독 품질 확인 필요.
 
 ## 완료: QR 사람이 읽는 텍스트 하단 잘림 (1.8.39)
 - 공용라벨/품목 공통 renderer: 텍스트 영역은 이미 예약했지만 native encode 결과를 요청 width/height로 읽어 더 큰 bitmap의 하단을 자름. 실제 반환 width/height로 전체를 읽고, 누락·잘못된 치수/byte 수 불일치는 명시적 오류 처리. native buffer는 반드시 정사각이라는 가정 없이 처리함.
