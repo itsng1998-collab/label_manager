@@ -7,7 +7,7 @@
 - labelColumnSave의 saveStarted/saveFinished/reloadStarted/reloadFinished 진단 추가. 완료 이벤트 elapsedMs/success로 저장과 화면재조회 대기 구분. 신규·수정·삭제 건수 및 거래처 command 유무만 기록하고 입력값/인증정보 추가 기록 없음. 공통 ODBC executeMs/fetchMs 진단은1.8.30부터 이미 존재.
 - 삭제 회귀2건 수정 전 불필요한UPDATE로 실패, 수정 후통과. 단계 대기 중 로그 순서/시간 필드·성공 기록 회귀 추가, 기존 커밋불명/재조회실패 회귀에 실패 기록 검증 보강.
 - 최종 label_column_save/common_label_manage/label_column_edit_dialog/home_page_manager_session/db_transaction/db_client 6파일 **137/137 통과**. 변경 Dart3파일 analyze --no-pub --no-fatal-infos 오류/경고/info 없음. IDE 변경파일/pubspec diagnostics 오류 없음, 공백검사 통과.
-- 1.8.35→1.8.36 PATCH(기존 저장 batch의 불필요 처리 제거 및 직접진단, 저장/API 계약 유지). README 저장 최적화와 진단 안내 갱신. 관련파일 분리커밋 준비 완료, push 없음.
+- 1.8.35→1.8.36 PATCH(기존 저장 batch의 불필요 처리 제거 및 직접진단, 저장/API 계약 유지). README 저장 최적화와 진단 안내 갱신. **관련6파일 분리커밋 완료: `64e4a786`**, push 없음. 해시 기록 후속 문서 전용 커밋은 버전 재증가 없음.
 - handoff의 종료된 상세 이력은 정리. 이전 검증·구현 상세는 직전 Git 버전 및 아래 기능 커밋에서 추적.
 
 ## 다음 확인: 실제 저장 지연 재측정
