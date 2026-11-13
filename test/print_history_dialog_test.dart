@@ -71,6 +71,8 @@ void main() {
     required PrintHistorySummaryQuery querySummary,
     PrintHistoryDetailQuery? queryDetail,
     PrintHistoryIndexEnsurer? ensureQueryIndex,
+    PrintHistoryCooperatorLoader? loadCooperators,
+    PrintHistoryCustomerLoader? loadCustomers,
     TextScaler? textScaler,
   }) async {
     await tester.pumpWidget(
@@ -99,8 +101,10 @@ void main() {
                     printCellsWire: '상품 1|1000|',
                     savedCellsWire: '상품 1|900|',
                   ),
-              loadCooperators: () async => const [initialCooperator],
-              loadCustomers: (_) async => const [initialCustomer],
+              loadCooperators:
+                  loadCooperators ?? () async => const [initialCooperator],
+              loadCustomers:
+                  loadCustomers ?? (_) async => const [initialCustomer],
             ),
           ),
         ),
@@ -108,6 +112,115 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('history filters retain results until the next query completes', (
+    tester,
+  ) async {
+    const otherCooperator = Cooperator(id: 'coop2', name: '협력업체 2');
+    const otherCustomer = Customer(
+      customerId: 20,
+      cooperatorId: 'coop2',
+      customerName: '거래처 2',
+    );
+    final pending = Completer<List<PrintLog>>();
+    var queries = 0;
+    int? queriedCustomerId;
+    String? queriedStartDate;
+    String? queriedEndDate;
+    PrintLogSearchType? queriedType;
+    String? queriedText;
+    await pumpContent(
+      tester,
+      grade: UserGrade.SYSTEM_ADMIN_USER,
+      loadCooperators: () async => const [initialCooperator, otherCooperator],
+      loadCustomers: (_) async => const [initialCustomer, otherCustomer],
+      query: ({
+        required startDate,
+        required endDate,
+        required searchType,
+        required searchText,
+        customerId,
+      }) async {
+        queries++;
+        queriedCustomerId = customerId;
+        queriedStartDate = startDate;
+        queriedEndDate = endDate;
+        queriedType = searchType;
+        queriedText = searchText;
+        return queries == 1 ? [printLog()] : pending.future;
+      },
+      querySummary: ({
+        required startDate,
+        required endDate,
+        customerName,
+      }) async => const [
+        PrintLogSummary(
+          labelSizeName: '라벨 1',
+          totalPrintCount: 100,
+          periodPrintCount: 10,
+        ),
+      ],
+    );
+    await tester.tap(find.text('조회'));
+    await tester.pumpAndSettle();
+    final table = find.byType(FortuneTable<PrintHistoryTableRow>);
+    final originalRows = tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows;
+    expect(originalRows.last.log!.itemName, '상품 1');
+
+    await tester.tap(find.byType(ModelessDropdownFormField<Customer>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('거래처 2').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows, same(originalRows));
+
+    await tester.tap(find.byType(ModelessDropdownFormField<PrintLogSearchType>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('사용자ID').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows, same(originalRows));
+
+    final dates = [DateTime(2025, 1, 1), DateTime(2025, 1, 31)];
+    for (var index = 0; index < dates.length; index++) {
+      await tester.tap(find.byType(OutlinedButton).at(index));
+      await tester.pumpAndSettle();
+      tester.widget<CalendarDatePicker>(find.byType(CalendarDatePicker))
+          .onDateChanged(dates[index]);
+      await tester.pump();
+      await tester.tap(find.text('확인'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows, same(originalRows));
+    }
+
+    await tester.tap(find.byType(ModelessDropdownFormField<Cooperator>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('협력업체 2').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows, same(originalRows));
+    await tester.tap(find.byType(ModelessDropdownFormField<Customer>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('거래처 2').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'user02');
+    expect(queries, 1);
+
+    await tester.tap(find.text('조회'));
+    await tester.pump();
+    expect(queries, 2);
+    expect(queriedCustomerId, 20);
+    expect(queriedStartDate, '20250101');
+    expect(queriedEndDate, '20250131');
+    expect(queriedType, PrintLogSearchType.userId);
+    expect(queriedText, 'user02');
+    expect(tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows, same(originalRows));
+    pending.complete(const []);
+    await tester.pumpAndSettle();
+    final refreshedRows = tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows;
+    expect(refreshedRows, hasLength(2));
+    expect(refreshedRows.every((row) => row.isSummary), isTrue);
+    expect(refreshedRows.first.customerName, '거래처 2');
+    expect(find.text('상품 1'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('large history keeps all rows with bounded auto-fit work', (
     tester,

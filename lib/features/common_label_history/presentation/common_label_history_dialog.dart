@@ -186,7 +186,6 @@ class _CommonLabelHistoryDialogContentState
       _initializing = true;
       _selectedCooperator = value;
       _selectedCustomer = null;
-      _clearResults();
     });
     try {
       final customers = await widget.loadCustomers(value.id);
@@ -287,7 +286,6 @@ class _CommonLabelHistoryDialogContentState
       } else {
         _endDate = picked;
       }
-      _clearResults();
     });
   }
 
@@ -471,7 +469,6 @@ class _CommonLabelHistoryDialogContentState
                   ? null
                   : (value) => setState(() {
                       _selectedCustomer = value;
-                      _clearResults();
                     }),
             ),
           ),

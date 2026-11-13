@@ -41,6 +41,96 @@ void main() {
     outerIp: '127.0.0.1',
   );
 
+  testWidgets('label history filters retain rows and selected previews', (
+    tester,
+  ) async {
+    var queries = 0;
+    var previews = 0;
+    int? queriedCustomerId;
+    String? queriedStartDate;
+    String? queriedEndDate;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 1300,
+            height: 780,
+            child: CommonLabelHistoryDialogContent(
+              userGrade: UserGrade.SYSTEM_ADMIN_USER,
+              initialCooperator: initialCooperator,
+              initialCustomer: initialCustomer,
+              loadCooperators: () async => const [initialCooperator, otherCooperator],
+              loadCustomers: (_) async => const [initialCustomer, otherCustomer],
+              query: ({
+                required startDate,
+                required endDate,
+                required customerId,
+              }) async {
+                queries++;
+                queriedCustomerId = customerId;
+                queriedStartDate = startDate;
+                queriedEndDate = endDate;
+                return queries == 1 ? const [row] : const [];
+              },
+              loadPreview: (payload, {required width, required height}) async {
+                previews++;
+                return null;
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('조회'));
+    await tester.pumpAndSettle();
+    final table = find.byType(fs.FortuneTable<CommonLabelHistory>);
+    final originalRows = tester.widget<fs.FortuneTable<CommonLabelHistory>>(table).rows;
+    expect(originalRows.single.logId, 7);
+    await tester.tap(find.text('브랜드 1'));
+    await tester.pumpAndSettle();
+    expect(previews, 2);
+
+    await tester.tap(find.byType(ModelessDropdownFormField<Customer>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('거래처 2').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<fs.FortuneTable<CommonLabelHistory>>(table).rows, same(originalRows));
+    await tester.tap(find.byType(ModelessDropdownFormField<Cooperator>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('협력업체 2').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<fs.FortuneTable<CommonLabelHistory>>(table).rows, same(originalRows));
+    await tester.tap(find.byType(ModelessDropdownFormField<Customer>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('거래처 2').last);
+    await tester.pumpAndSettle();
+    final dates = [DateTime(2025, 1, 1), DateTime(2025, 1, 31)];
+    for (var index = 0; index < dates.length; index++) {
+      await tester.tap(find.byType(OutlinedButton).at(index));
+      await tester.pumpAndSettle();
+      tester.widget<CalendarDatePicker>(find.byType(CalendarDatePicker))
+          .onDateChanged(dates[index]);
+      await tester.pump();
+      await tester.tap(find.text('확인'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<fs.FortuneTable<CommonLabelHistory>>(table).rows, same(originalRows));
+    }
+    expect(queries, 1);
+    expect(previews, 2);
+    expect(find.text('변경 전 미리보기를 표시할 수 없습니다.'), findsOneWidget);
+    expect(find.text('변경 후 미리보기를 표시할 수 없습니다.'), findsOneWidget);
+    await tester.tap(find.text('조회'));
+    await tester.pumpAndSettle();
+    expect(queries, 2);
+    expect(queriedCustomerId, 20);
+    expect(queriedStartDate, '20250101');
+    expect(queriedEndDate, '20250131');
+    expect(tester.widget<fs.FortuneTable<CommonLabelHistory>>(table).rows, isEmpty);
+    expect(find.text('이력 행을 선택하세요.'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   test('history preview hides grid lines without changing source workbook', () {
     final source = fs.FortuneWorkbook(
       sheets: [

@@ -140,7 +140,6 @@ class _ContentSaveHistoryDialogContentState
       } else {
         _endDate = picked;
       }
-      _rows = const [];
     });
   }
 
@@ -232,7 +231,6 @@ class _ContentSaveHistoryDialogContentState
                         ? null
                         : (value) => setState(() {
                             _selectedCooperator = value;
-                            _rows = const [];
                           }),
                   ),
                 ),
@@ -256,7 +254,6 @@ class _ContentSaveHistoryDialogContentState
                         ? null
                         : (value) => setState(() {
                             _selectedCustomer = value;
-                            _rows = const [];
                           }),
                   ),
                 ),

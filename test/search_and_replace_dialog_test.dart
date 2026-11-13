@@ -156,8 +156,27 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('brand filter enables label size filter in order', (tester) async {
-    await pumpContent(tester, editable: true);
+  testWidgets('brand and label filters retain results until another search', (tester) async {
+    var searches = 0;
+    int? searchedBrand;
+    int? searchedLabelSize;
+    await pumpContent(
+      tester,
+      editable: true,
+      initialSearchText: '품목',
+      search: ({
+        required customerId,
+        required type,
+        required query,
+        brandId,
+        labelSizeId,
+      }) async {
+        searches++;
+        searchedBrand = brandId;
+        searchedLabelSize = labelSizeId;
+        return searches == 1 ? const [result] : const [];
+      },
+    );
 
     var brandSelector = tester.widget<ModelessDropdownFormField<int>>(
       find.byKey(const ValueKey('searchReplaceBrand')),
@@ -189,6 +208,24 @@ void main() {
       find.byKey(const ValueKey('searchReplaceLabelSize')),
     );
     expect(labelSelector.onChanged, isNotNull);
+    await tester.tap(find.byKey(const ValueKey('searchReplaceLabelSize')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('라벨 1').last);
+    await tester.pumpAndSettle();
+    expect(searches, 1);
+    expect(find.text('품목 1'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('searchReplaceSearchButton')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(searches, 2);
+    expect(searchedBrand, 10);
+    expect(searchedLabelSize, 100);
+    expect(find.text('품목 1'), findsNothing);
+    expect(find.text('검색결과가 존재하지 않습니다!'), findsOneWidget);
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('filter labels leave space before dropdowns', (tester) async {

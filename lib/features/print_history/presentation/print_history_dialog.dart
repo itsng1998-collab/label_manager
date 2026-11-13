@@ -194,7 +194,6 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
       _selectedCooperator = cooperator;
       _selectedCustomer = null;
       _customers = const [];
-      _rows = const [];
       _initializing = true;
     });
     try {
@@ -221,7 +220,6 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
     if (customer == null || _querying) return;
     setState(() {
       _selectedCustomer = customer;
-      _rows = const [];
       _syncCustomerSearchText();
     });
   }
@@ -238,7 +236,6 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
     }
     setState(() {
       _searchType = searchType;
-      _rows = const [];
       _syncCustomerSearchText();
     });
   }
@@ -434,7 +431,6 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
       } else {
         _endDate = picked;
       }
-      _rows = const [];
     });
   }
 

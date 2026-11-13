@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortune_sheet/fortune_sheet.dart';
 import 'package:label_manager/features/content_save_history/domain/content_save_log.dart';
 import 'package:label_manager/features/content_save_history/presentation/content_save_history_dialog.dart';
 import 'package:label_manager/features/cooperator/domain/cooperator.dart';
@@ -71,6 +72,70 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('content history filters retain rows until another query', (
+    tester,
+  ) async {
+    var queries = 0;
+    int? queriedCustomerId;
+    String? queriedStartDate;
+    String? queriedEndDate;
+    await pumpContent(
+      tester,
+      grade: UserGrade.SYSTEM_ADMIN_USER,
+      query: ({
+        required startDate,
+        required endDate,
+        required customerId,
+      }) async {
+        queries++;
+        queriedCustomerId = customerId;
+        queriedStartDate = startDate;
+        queriedEndDate = endDate;
+        return queries == 1 ? const [log] : const [];
+      },
+    );
+    await tester.tap(find.text('조회'));
+    await tester.pumpAndSettle();
+    final table = find.byType(FortuneTable<ContentSaveLog>);
+    final originalRows = tester.widget<FortuneTable<ContentSaveLog>>(table).rows;
+    expect(originalRows.single.itemName, '상품 1');
+
+    await tester.tap(find.byType(ModelessDropdownFormField<Customer>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('거래처 2').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FortuneTable<ContentSaveLog>>(table).rows, same(originalRows));
+    await tester.tap(find.byType(ModelessDropdownFormField<Cooperator>));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('협력업체 2').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FortuneTable<ContentSaveLog>>(table).rows, same(originalRows));
+    final dates = [DateTime(2025, 1, 1), DateTime(2025, 1, 31)];
+    for (var index = 0; index < dates.length; index++) {
+      await tester.tap(find.byType(OutlinedButton).at(index));
+      await tester.pumpAndSettle();
+      tester.widget<CalendarDatePicker>(find.byType(CalendarDatePicker))
+          .onDateChanged(dates[index]);
+      await tester.pump();
+      await tester.tap(find.text('확인'));
+      await tester.pumpAndSettle();
+      expect(tester.widget<FortuneTable<ContentSaveLog>>(table).rows, same(originalRows));
+    }
+    expect(queries, 1);
+    await tester.tap(find.text('조회'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(queries, 2);
+    expect(queriedCustomerId, 20);
+    expect(queriedStartDate, '20250101');
+    expect(queriedEndDate, '20250131');
+    expect(tester.widget<FortuneTable<ContentSaveLog>>(table).rows, isEmpty);
+    expect(find.text('검색결과가 없습니다!'), findsOneWidget);
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('system admin keeps customer list when cooperator changes', (
     tester,
