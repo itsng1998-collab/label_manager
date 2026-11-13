@@ -1353,14 +1353,20 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
         final fontSize = _number('fontSize');
         final text = _fields['barcodeText']?.text ?? '';
         final formatId = _fields['barcodeFormatId']?.text ?? '';
-        final excluded = widget.barcodeObjectOptions
+        final linkedOption = widget.barcodeObjectOptions
             .where((option) => option.value.toLowerCase() == connectionId.toLowerCase())
-            .firstOrNull?.excludedFormatIds ?? const <String>{};
+            .firstOrNull;
+        final excluded = linkedOption?.excludedFormatIds ?? const <String>{};
         if (excluded.contains(formatId)) {
           setState(() => _error = '연결 항목에서 지원하는 바코드 형식을 선택하세요.');
           return false;
         }
-        if (_fieldsMatchInitialText(ignoreConnection: true)) {
+        final isGs1 = connectionId.isNotEmpty &&
+            (linkedOption?.isGs1 ??
+              (image.extraFields[fortuneBarcodeObjectIdExtraKey] == connectionId &&
+               image.extraFields['barcodeGs1'] == true));
+        if (_fieldsMatchInitialText(ignoreConnection: true) &&
+            isGs1 == (image.extraFields['barcodeGs1'] == true)) {
           if (forCommand) return false;
           if (!widget.controller.wouldUpdateSelectedImage(
             connectionId: connectionId,

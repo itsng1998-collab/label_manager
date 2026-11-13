@@ -237,7 +237,7 @@ class ItemCodeDataResolver {
     final formatId = templateFormatId?.isNotEmpty == true
         ? templateFormatId!
         : _formatId(column);
-    if (const {'code39', 'microQRCode', 'code93'}.contains(formatId)) {
+    if (!gs1BarcodeFormats.values.contains(formatId)) {
       return _result(
         column,
         data: '',
@@ -442,6 +442,7 @@ Map<String, Object?> itemCodeBarcodeMetadata(
 }) {
   final next = Map<String, Object?>.from(current)
     ..['preserveTemplateBarcodeFormat'] = true
+    ..['barcodeGs1'] = result.column.typeCode == TColumnType.TYPE_GS1_BARCODE
     ..['barcodeText'] = result.data;
   if (result.column.typeCode == TColumnType.TYPE_BARCODE &&
       result.column.barcodeCaption.isNotEmpty) {

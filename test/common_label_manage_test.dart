@@ -587,7 +587,12 @@ void main() {
       _storedColumn('GS1', typeCode: TColumnType.TYPE_GS1_BARCODE),
       _storedColumn('BARCODE', typeCode: TColumnType.TYPE_BARCODE),
     ]);
-    expect(options.first.excludedFormatIds, {'code39', 'microQRCode', 'code93'});
+    expect(options.first.isGs1, isTrue);
+    expect(options.last.isGs1, isFalse);
+    expect(options.first.excludedFormatIds, {
+      'code39', 'microQRCode', 'code93', 'ean13', 'ean8', 'itf', 'upca',
+      'aztec', 'codabar', 'upce',
+    });
     expect(options.last.excludedFormatIds, isEmpty);
   });
 

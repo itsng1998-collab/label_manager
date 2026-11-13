@@ -226,6 +226,7 @@ class FortuneObjectConnectionOption {
     this.formatLabel,
     this.showHumanReadableText,
     this.excludedFormatIds = const {},
+    this.isGs1 = false,
   });
 
   final String value;
@@ -234,6 +235,7 @@ class FortuneObjectConnectionOption {
   final String? formatLabel;
   final bool? showHumanReadableText;
   final Set<String> excludedFormatIds;
+  final bool isGs1;
 }
 
 String fortuneFilterBarcodeInput(String formatId, String input) {
@@ -378,6 +380,7 @@ class FortuneBarcodeRequest {
     this.humanReadableFontFamily,
     this.humanReadableFontSize = 14,
     this.humanReadableText,
+    this.isGs1 = false,
   });
 
   final String text;
@@ -393,6 +396,7 @@ class FortuneBarcodeRequest {
   final String? humanReadableFontFamily;
   final double humanReadableFontSize;
   final String? humanReadableText;
+  final bool isGs1;
 }
 
 class FortuneBarcodeRenderResult {
@@ -25774,6 +25778,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
         showHumanReadableText: showHumanReadableText,
         humanReadableFontFamily: _selectedBarcodeTextFontFamily,
         humanReadableFontSize: _barcodeHumanReadableFontSize,
+        isGs1: linkedOption?.isGs1 ?? false,
       ),
     );
     if (!mounted) {
@@ -25815,6 +25820,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
       'barcodeText': text,
       'barcodeAspectLocked': _barcodeAspectLocked,
       'barcodeFormatId': format.id,
+      'barcodeGs1': linkedOption?.isGs1 ?? false,
       'barcodeFormatLabel': format.label,
       'originWidth': result.pixelWidth ?? imageWidth,
       'originHeight': result.pixelHeight ?? imageHeight,
@@ -28085,6 +28091,14 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
       widget.controller?._notifyCommandStateChanged();
     }
     FortuneBarcodeRenderResult? result;
+    final linkedOption = widget.barcodeObjectOptions
+        .where((option) =>
+          option.value.toLowerCase() == connectionId.trim().toLowerCase())
+        .firstOrNull;
+    final isGs1 = connectionId.trim().isNotEmpty &&
+        (linkedOption?.isGs1 ??
+          (source.extraFields[fortuneBarcodeObjectIdExtraKey] == connectionId.trim() &&
+           source.extraFields['barcodeGs1'] == true));
     try {
       result = await renderer(
         FortuneBarcodeRequest(
@@ -28100,6 +28114,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
           showHumanReadableText: showHumanReadableText,
           humanReadableFontFamily: humanReadableFontFamily,
           humanReadableFontSize: humanReadableFontSize,
+          isGs1: isGs1,
         ),
       );
     } on Object {
@@ -28162,6 +28177,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
       'barcodeAspectLocked':
           aspectLocked ?? (source.extraFields['barcodeAspectLocked'] != false),
       'barcodeFormatId': formatId.trim(),
+      'barcodeGs1': isGs1,
       'barcodeFormatLabel':
           format?.label ??
           source.extraFields['barcodeFormatLabel'] ??

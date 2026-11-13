@@ -241,6 +241,125 @@ void main() {
     expect(controller.objectSelection.activeImage!.src, 'data:image/png;base64,$_testPngBase64');
   });
 
+  testWidgets('GS1 connection changes regenerate the bitmap and survive undo', (
+    tester,
+  ) async {
+    final controller = FortuneSheetController();
+    final requests = <FortuneBarcodeRequest>[];
+    const formats = [
+      FortuneBarcodeFormatOption(id: 'code128', label: 'CODE128'),
+    ];
+    const connections = [
+      FortuneObjectConnectionOption(value: '#GS1', label: 'GS1', isGs1: true),
+      FortuneObjectConnectionOption(value: '#PLAIN', label: 'Plain'),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Row(
+          children: [
+            SizedBox(
+              width: 500,
+              height: 700,
+              child: FortuneSheetCanvas(
+                controller: controller,
+                barcodeFormats: formats,
+                barcodeObjectOptions: connections,
+                barcodeRenderer: (request) async {
+                  requests.add(request);
+                  return FortuneBarcodeRenderResult(
+                    bytes: base64Decode(_testPngBase64),
+                  );
+                },
+                workbook: FortuneWorkbook(
+                  settings: const FortuneSettings(
+                    showToolbar: false,
+                    showFormulaBar: false,
+                  ),
+                  sheets: [
+                    FortuneSheet(
+                      id: 's1',
+                      name: 'Sheet1',
+                      images: const [
+                        FortuneImage(
+                          id: 'barcode',
+                          src: 'data:image/png;base64,$_testPngBase64',
+                          left: 20,
+                          top: 20,
+                          width: 120,
+                          height: 60,
+                          extraFields: {
+                            'fortuneBarcode': true,
+                            'barcodeText': '0108809357930266',
+                            'barcodeFormatId': 'code128',
+                            'barcodeBarHeight': 10,
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            SizedBox(
+              width: 300,
+              height: 700,
+              child: FortuneObjectLayerPanel(
+                controller: controller,
+                barcodeFormats: formats,
+                barcodeObjectOptions: connections,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.selectObject(
+      const FortuneSheetObjectKey(FortuneSheetObjectKind.barcode, 'barcode'),
+    );
+    await tester.pump();
+    for (final mode in [
+      (label: 'GS1', value: '#GS1', gs1: true),
+      (label: 'Plain', value: '#PLAIN', gs1: false),
+    ]) {
+      final connection = find.byKey(
+        const ValueKey('fortune-object-property-connectionId'),
+      );
+      await revealObjectProperty(tester, connection);
+      await tester.tap(connection);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(mode.label).last);
+      await tester.pumpAndSettle();
+      final apply = find.byKey(const ValueKey('fortune-object-property-apply'));
+      await revealObjectProperty(tester, apply);
+      tester.widget<FilledButton>(apply).onPressed!();
+      await tester.pumpAndSettle();
+      expect(requests.last.isGs1, mode.gs1);
+      final image = controller.objectSelection.activeImage!;
+      expect(image.extraFields['barcodeGs1'], mode.gs1);
+      expect(image.extraFields[fortuneBarcodeObjectIdExtraKey], mode.value);
+      final saved = FortuneSheetCodec.workbookFromJson(
+        FortuneSheetCodec.workbookToJson(fortuneSheetPainter(tester).workbook),
+      );
+      expect(
+        saved.activeSheet.images.single.extraFields['barcodeGs1'],
+        mode.gs1,
+      );
+    }
+    expect(requests, hasLength(2));
+    controller.handleUndo();
+    await tester.pump();
+    expect(
+      controller.objectSelection.activeImage!.extraFields['barcodeGs1'],
+      isTrue,
+    );
+    controller.handleRedo();
+    await tester.pump();
+    expect(
+      controller.objectSelection.activeImage!.extraFields['barcodeGs1'],
+      isFalse,
+    );
+  });
+
   testWidgets('removing barcode property draft does not notify while tree is locked', (tester) async {
     final controller = FortuneSheetController();
     late StateSetter updateHost;

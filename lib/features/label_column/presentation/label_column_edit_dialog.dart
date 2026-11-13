@@ -311,8 +311,7 @@ class _LabelColumnEditDialogState extends State<LabelColumnEditDialog> {
 
   TColumn _normalizeGs1ContainColumns(TColumn column) {
     if (column.columnType.code != TColumnType.TYPE_GS1_BARCODE) return column;
-    if (const [BarcodeType.Code39, BarcodeType.MicroQrCode, BarcodeType.Code93]
-        .contains(column.barcodeType)) {
+    if (!gs1BarcodeFormats.containsKey(column.barcodeType)) {
       throw const LabelColumnValidationException(
         'GS1 바코드에서 지원하는 바코드 종류를 선택하세요.',
       );
@@ -2186,12 +2185,7 @@ class _PropertyFields extends StatelessWidget {
         BarcodeType.QrCode,
         BarcodeType.MicroQrCode,
       ],
-      TColumnType.TYPE_GS1_BARCODE => [
-        for (final type in BarcodeType.values)
-          if (type != BarcodeType.Code39 &&
-              type != BarcodeType.MicroQrCode &&
-              type != BarcodeType.Code93) type,
-      ],
+      TColumnType.TYPE_GS1_BARCODE => gs1BarcodeFormats.keys.toList(),
       _ => BarcodeType.values,
     };
     return _field(

@@ -139,9 +139,13 @@ List<FortuneObjectConnectionOption> commonLabelBarcodeObjectOptionsFromColumns(
         label: '$name ($objectId) · ${formatLabel ?? formatId}',
         formatId: formatId,
         formatLabel: formatLabel ?? formatId,
+        isGs1: typeCode == TColumnType.TYPE_GS1_BARCODE,
         showHumanReadableText: column.showBarcodeNum,
         excludedFormatIds: typeCode == TColumnType.TYPE_GS1_BARCODE
-            ? const {'code39', 'microQRCode', 'code93'} : const {},
+            ? {
+                for (final format in labelSheetBarcodeFormats)
+                  if (!gs1BarcodeFormats.values.contains(format.id)) format.id,
+              } : const {},
       ),
     );
   }

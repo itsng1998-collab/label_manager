@@ -924,6 +924,122 @@ void main() {
     expect(TColumn.datas!.first.userDefineBarcodeText, '#TEST');
   });
 
+  test(
+    'GS1 GTIN saved legacy template requests GS1 for all three formats',
+    () async {
+      final previousColumns = TColumn.datas;
+      final previousDefinitions = Gs1AiDefinitions.values;
+      addTearDown(() {
+        TColumn.datas = previousColumns;
+        Gs1AiDefinitions.values = previousDefinitions;
+      });
+      final source = _testColumn(1, 'GS1AI1').copyWith(
+        columnType: const TColumnType(
+          code: TColumnType.TYPE_GS1_AI,
+          name: 'GS1AI',
+          order: 1,
+        ),
+        gs1ai: '01',
+        showGS1Code: true,
+      );
+      const formats = {
+        BarcodeType.Code128: 'code128',
+        BarcodeType.QrCode: 'qrCode',
+        BarcodeType.DataMatrix: 'dataMatrix',
+      };
+      TColumn.datas = [
+        source,
+        for (final entry in formats.entries.indexed)
+          _testColumn(entry.$1 + 2, 'GS1BAR${entry.$1 + 1}').copyWith(
+            columnType: const TColumnType(
+              code: TColumnType.TYPE_GS1_BARCODE,
+              name: 'GS1',
+              order: 2,
+            ),
+            barcodeType: entry.$2.key,
+            containColumns: '1|',
+          ),
+      ];
+      Gs1AiDefinitions.set(const [
+        Gs1AiDefinition(
+          code: '01',
+          name: 'GTIN',
+          content: '',
+          dataFormat: '01+N14',
+          dataFormatType: 0,
+          needsFnc1: false,
+        ),
+      ]);
+      final saved = labelSheetEncodeWorkbookSave(
+        FortuneWorkbook(
+          sheets: [
+            FortuneSheet(
+              id: 'label',
+              name: 'Label',
+              images: [
+                for (final entry in formats.entries.indexed)
+                  FortuneImage(
+                    id: 'gs1-${entry.$1}',
+                    src: 'data:image/png;base64,OLD=',
+                    left: 0,
+                    top: 0,
+                    width: 480,
+                    height: 180,
+                    extraFields: {
+                      'fortuneBarcode': true,
+                      fortuneBarcodeObjectIdExtraKey: '#GS1BAR${entry.$1 + 1}',
+                      'barcodeFormatId': entry.$2.value,
+                      'barcodeText': 'template',
+                    },
+                  ),
+              ],
+            ),
+          ],
+        ),
+      );
+      final preview = debugItemOutputPreviewForTesting(
+        labelSize: _testLabelSizeWithFormData(saved),
+        item: _testItemOfMarket(),
+        elementText: '',
+        projectedColumnValues: const {1: '08809357930266'},
+      ).workbook!;
+      final requests = <FortuneBarcodeRequest>[];
+      final rendered = await debugRenderItemOutputPreviewBarcodesForTesting(
+        preview,
+        renderer: (request) async {
+          requests.add(request);
+          if (const bool.fromEnvironment('BARCODE_GS1_NATIVE')) {
+            return labelSheetBarcodeRenderer(request);
+          }
+          return FortuneBarcodeRenderResult(
+            bytes: Uint8List.fromList([1, 2, 3]),
+          );
+        },
+      );
+      expect(requests.map((request) => request.formatId), formats.values);
+      expect(
+        requests.every(
+          (request) => request.isGs1 && request.text == '0108809357930266',
+        ),
+        isTrue,
+      );
+      expect(
+        rendered.activeSheet.images.every(
+          (image) =>
+              image.extraFields['barcodeGs1'] == true &&
+              image.extraFields['itemCodeError'] == null,
+        ),
+        isTrue,
+      );
+      expect(debugItemCodePreviewMessagesForTesting(rendered), isEmpty);
+      expect(
+        labelSheetDecodeWorkbookSave(saved).activeSheet.images
+            .every((image) => image.extraFields['barcodeGs1'] == null),
+        isTrue,
+      );
+    },
+  );
+
   for (final showCode in [true, false]) {
     test('GS1 SSCC display $showCode keeps raw data through preview and print projection', () async {
       final previousColumns = TColumn.datas;
@@ -976,6 +1092,7 @@ void main() {
         expect(preview.activeSheet.cells[const FortuneCellCoord(0, 0)]!.renderedText,
           showCode ? '(00)$value' : value);
         expect(preview.activeSheet.images.single.extraFields['barcodeText'], '00$value');
+        expect(preview.activeSheet.images.single.extraFields['barcodeGs1'], isTrue);
         expect(preview.activeSheet.images.single.extraFields['preserveTemplateBarcodeFormat'], isTrue);
         expect(debugItemCodePreviewMessagesForTesting(preview), isEmpty);
         FortuneBarcodeRequest? request;
@@ -989,6 +1106,7 @@ void main() {
           });
         expect(request!.text, '00$value');
         expect(request!.formatId, 'code128');
+        expect(request!.isGs1, isTrue);
         expect(rendered.activeSheet.images.single.extraFields['itemCodeError'], isNull);
         if (const bool.fromEnvironment('BARCODE_GS1_NATIVE')) {
           final bytes = base64Decode(rendered.activeSheet.images.single.src.split(',').last);

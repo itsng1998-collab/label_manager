@@ -6,6 +6,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_zxing/flutter_zxing.dart' as zxing;
 import 'package:fortune_sheet/fortune_sheet.dart';
 import 'package:image/image.dart' as imglib;
+import 'package:label_manager/core/barcode.dart';
+import 'package:zxing_lib/common.dart' as gs1;
+import 'package:zxing_lib/zxing.dart' as gs1;
 
 const Map<String, int> _labelSheetBarcodeFormatValues = {
   'qrCode': zxing.Format.qrCode,
@@ -56,8 +59,12 @@ Future<FortuneBarcodeRenderResult?> labelSheetBarcodeRenderer(
   zxing.Encode Function({
     required String contents,
     required zxing.EncodeParams params,
-  })? encoder,
+  })?
+  encoder,
 }) async {
+  if (request.isGs1 && !gs1BarcodeFormats.values.contains(request.formatId)) {
+    throw ArgumentError('GS1 바코드는 CODE128, QRCode, DataMatrix만 지원합니다.');
+  }
   final format = _labelSheetBarcodeFormatValues[request.formatId];
   if (format == null) {
     return null;
@@ -71,23 +78,26 @@ Future<FortuneBarcodeRenderResult?> labelSheetBarcodeRenderer(
   final sourceHeight = labelSheetBarcodeEncodeHeight(request);
   fortuneSheetDebugLog(
     'label barcode render requestFormat=${request.formatId} '
+    'gs1=${request.isGs1} '
     'zxingFormat=${format.name} width=${request.width} height=${request.height} '
     'barHeight=${request.barHeight} moduleScale=${request.moduleScale} '
     'textFont=${request.humanReadableFontFamily}/${request.humanReadableFontSize} '
     'output=$width x $height bodyHeight=$bodyHeight '
     'source=$sourceWidth x $sourceHeight drawable=$drawableWidth x $bodyHeight',
   );
-  final result = (encoder ?? zxing.zx.encodeBarcode)(
-    contents: request.text,
-    params: zxing.EncodeParams(
-      format: format,
-      width: sourceWidth,
-      height: sourceHeight,
-      // Keep the QR quiet zone between the symbol and its caption.
-      margin: request.formatId == 'qrCode' ? 4 : 0,
-      eccLevel: zxing.EccLevel.low,
-    ),
-  );
+  final result = request.isGs1
+      ? _labelSheetEncodeGs1Barcode(request, sourceWidth, sourceHeight)
+      : (encoder ?? zxing.zx.encodeBarcode)(
+          contents: request.text,
+          params: zxing.EncodeParams(
+            format: format,
+            width: sourceWidth,
+            height: sourceHeight,
+            // Keep the QR quiet zone between the symbol and its caption.
+            margin: request.formatId == 'qrCode' ? 4 : 0,
+            eccLevel: zxing.EccLevel.low,
+          ),
+        );
   final data = result.data;
   if (!result.isValid || data == null) {
     return null;
@@ -107,11 +117,18 @@ Future<FortuneBarcodeRenderResult?> labelSheetBarcodeRenderer(
     width: encodedWidth,
     height: encodedHeight,
   );
+  // Keep every GS1-128 module even when its minimum bitmap exceeds the
+  // logical object width. The image is still placed at the requested width.
+  final rasterWidth = request.isGs1 && request.formatId == 'code128'
+      ? math.max(drawableWidth, encodedWidth)
+      : drawableWidth;
   final scaledBarcode = imglib.copyResize(
     barcode,
-    width: drawableWidth,
+    width: rasterWidth,
     height: bodyHeight,
-    maintainAspect: !_labelSheetLinearBarcodeFormatIds.contains(request.formatId),
+    maintainAspect: !_labelSheetLinearBarcodeFormatIds.contains(
+      request.formatId,
+    ),
     backgroundColor: imglib.ColorRgb8(255, 255, 255),
     interpolation: imglib.Interpolation.nearest,
   );
@@ -119,17 +136,91 @@ Future<FortuneBarcodeRenderResult?> labelSheetBarcodeRenderer(
   final pngBytes = await _labelSheetComposeBarcodePng(
     request,
     scaledBarcode,
-    width: width,
+    width: rasterWidth,
     height: height,
     bodyHeight: bodyHeight,
+    textWidth: width,
   );
   return FortuneBarcodeRenderResult(
     bytes: pngBytes,
     mimeType: 'image/png',
-    pixelWidth: width,
+    pixelWidth: rasterWidth,
     pixelHeight: height,
     bodyTop: bodyBounds.top,
     bodyHeight: bodyBounds.height,
+  );
+}
+
+zxing.Encode _labelSheetEncodeGs1Barcode(
+  FortuneBarcodeRequest request,
+  int width,
+  int height,
+) {
+  final format = switch (request.formatId) {
+    'code128' => gs1.BarcodeFormat.code128,
+    'qrCode' => gs1.BarcodeFormat.qrCode,
+    'dataMatrix' => gs1.BarcodeFormat.dataMatrix,
+    _ => throw ArgumentError('지원하지 않는 GS1 바코드 형식입니다.'),
+  };
+  var contents = request.text;
+  if (request.formatId == 'code128') {
+    contents = '\u00f1${contents.replaceAll('\u001d', '\u00f1')}';
+  } else if (request.formatId == 'qrCode' &&
+      RegExp(r'^[0-9A-Z $%*+\-./:]+$').hasMatch(contents)) {
+    // FNC1 alphanumeric mode uses %% for a literal %, unlike byte mode.
+    contents = contents.replaceAll('%', '%%');
+  }
+  var matrix = gs1.MultiFormatWriter().encode(
+    contents,
+    format,
+    request.formatId == 'dataMatrix' ? 0 : width,
+    request.formatId == 'dataMatrix' ? 0 : height,
+    const gs1.EncodeHint(gs1Format: true, dataMatrixCompact: true, margin: 4),
+  );
+  if (request.formatId == 'dataMatrix') {
+    // DataMatrixWriter ignores margin hints; reserve one quiet module.
+    final multiple = math.max(
+      1,
+      math.min(width ~/ (matrix.width + 2), height ~/ (matrix.height + 2)),
+    );
+    final padded = gs1.BitMatrix(
+      math.max(width, (matrix.width + 2) * multiple),
+      math.max(height, (matrix.height + 2) * multiple),
+    );
+    final left = (padded.width - matrix.width * multiple) ~/ 2;
+    final top = (padded.height - matrix.height * multiple) ~/ 2;
+    for (var y = 0; y < matrix.height; y++) {
+      for (var x = 0; x < matrix.width; x++) {
+        if (matrix.get(x, y)) {
+          padded.setRegion(
+            left + x * multiple,
+            top + y * multiple,
+            multiple,
+            multiple,
+          );
+        }
+      }
+    }
+    matrix = padded;
+  }
+  if (matrix.width > 4096 || matrix.height > 4096) {
+    throw ArgumentError('GS1 바코드 데이터가 이미지 최대 크기를 초과합니다.');
+  }
+  final data = Uint8List(matrix.width * matrix.height);
+  for (var y = 0; y < matrix.height; y++) {
+    for (var x = 0; x < matrix.width; x++) {
+      data[y * matrix.width + x] = matrix.get(x, y) ? 0 : 255;
+    }
+  }
+  return zxing.Encode(
+    true,
+    null,
+    request.text,
+    data,
+    data.length,
+    null,
+    width: matrix.width,
+    height: matrix.height,
   );
 }
 
@@ -196,6 +287,7 @@ Future<Uint8List> _labelSheetComposeBarcodePng(
   required int width,
   required int height,
   required int bodyHeight,
+  int? textWidth,
 }) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
@@ -237,9 +329,13 @@ Future<Uint8List> _labelSheetComposeBarcodePng(
 
   if (request.showHumanReadableText) {
     final textPainter = _labelSheetBarcodeTextPainter(request)..layout();
-    final left = math.max(0.0, (width - textPainter.width) / 2);
+    final logicalTextWidth = textWidth ?? width;
+    final left = math.max(0.0, (logicalTextWidth - textPainter.width) / 2);
     final top = math.max(bodyHeight.toDouble(), height - textPainter.height);
+    canvas.save();
+    canvas.scale(width / logicalTextWidth, 1);
     textPainter.paint(canvas, ui.Offset(left, top));
+    canvas.restore();
   }
 
   final picture = recorder.endRecording();

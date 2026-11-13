@@ -65,11 +65,12 @@ void main() {
     expect(result.data, '1234567891');
     expect(result.displayText, 'TEST1');
     final metadata = itemCodeBarcodeMetadata(
-      {'itemCodeError': 'old error'},
+      {'itemCodeError': 'old error', 'barcodeGs1': true},
       result,
       preserveTemplateBarcodeFormat: false,
     );
     expect(metadata['itemCodeError'], isNull);
+    expect(metadata['barcodeGs1'], isFalse);
     expect(metadata['itemCodeWarning'], result.warning);
   });
 
@@ -580,7 +581,8 @@ void main() {
           value = invalid;
           expect(resolver.resolve(gs1).error, contains('GS1 AI 00 형식'));
         }
-        for (final format in ['code39', 'microQRCode', 'code93']) {
+        for (final format in ['code39', 'microQRCode', 'code93', 'ean13',
+          'ean8', 'itf', 'upca', 'aztec', 'codabar', 'upce']) {
           expect(resolver.resolve(gs1, templateFormatId: format).error, contains('지원하지 않습니다'));
         }
       });

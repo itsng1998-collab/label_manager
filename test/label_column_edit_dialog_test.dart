@@ -394,9 +394,7 @@ void main() {
           'EAN13', 'CODE128', 'I2OF5', 'CODE39', 'UPC-A', 'CODE93', 'EAN8',
         ],
         TColumnType.TYPE_QR_CODE => const ['DataMatrix', 'QRCode', 'MicroQRCode'],
-        _ => BarcodeType.values
-            .where((type) => !const [BarcodeType.Code39, BarcodeType.MicroQrCode, BarcodeType.Code93].contains(type))
-            .map((value) => value.dbName).toList(),
+        _ => const ['CODE128', 'DataMatrix', 'QRCode'],
       };
       expect(menu.dropdownMenuEntries.map((entry) => entry.label), expected);
       expect(menu.initialSelection, BarcodeType.Code128);
@@ -1264,7 +1262,7 @@ void main() {
     expect(formats, isNot(contains(BarcodeType.Code39)));
     expect(formats, isNot(contains(BarcodeType.MicroQrCode)));
     expect(formats, isNot(contains(BarcodeType.Code93)));
-    expect(formats, containsAll([
+    expect(formats, unorderedEquals([
       BarcodeType.Code128, BarcodeType.QrCode, BarcodeType.DataMatrix,
     ]));
     await _tapVisible(

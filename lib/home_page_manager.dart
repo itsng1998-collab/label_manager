@@ -9741,6 +9741,7 @@ Future<fs.FortuneWorkbook> _renderItemOutputPreviewBarcodes(
           'caption': extra['barcodeDisplayText'],
           'warning': extra['itemCodeWarning'],
           'format': formatId,
+          'gs1': extra['barcodeGs1'] == true,
           'width': image.width,
           'height': image.height,
         },
@@ -9767,6 +9768,7 @@ Future<fs.FortuneWorkbook> _renderItemOutputPreviewBarcodes(
             leadingText: '${extra['barcodeLeadingText'] ?? ''}',
             trailingText: '${extra['barcodeTrailingText'] ?? ''}',
             humanReadableText: extra['barcodeDisplayText']?.toString(),
+            isGs1: extra['barcodeGs1'] == true,
             showHumanReadableText: extra['barcodeShowText'] == true,
             humanReadableFontFamily:
                 extra['barcodeHumanReadableFontFamily']?.toString(),

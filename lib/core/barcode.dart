@@ -20,6 +20,12 @@ enum BarcodeType {
   const BarcodeType(this.code, this.dbName);
 }
 
+const gs1BarcodeFormats = {
+  BarcodeType.Code128: 'code128',
+  BarcodeType.DataMatrix: 'dataMatrix',
+  BarcodeType.QrCode: 'qrCode',
+};
+
 BarcodeType barcodeTypeFromDbName(String dbName) {
   final normalized = dbName.trim().toUpperCase().replaceAll(
     RegExp(r'[-_\s]'),

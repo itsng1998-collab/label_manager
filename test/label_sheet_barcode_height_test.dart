@@ -11,6 +11,31 @@ import 'package:label_manager/features/label_sheet/application/label_sheet_barco
 import 'package:label_manager/features/label_sheet/application/label_sheet_save_codec.dart';
 import 'package:label_manager/home_page_manager.dart';
 import 'package:label_manager/printing/label_sheet_print_job.dart';
+import 'package:zxing_lib/common.dart' as gs1;
+import 'package:zxing_lib/zxing.dart' as gs1;
+
+zxing.Code _decodeNativeBarcode(image.Image png, int format) {
+  final originalDirectory = Directory.current;
+  final decodeDirectory = Directory.systemTemp.createTempSync(
+    'label-manager-barcode-decode-',
+  );
+  try {
+    // Debug native DLLs may write threshold images in the CWD.
+    Directory.current = decodeDirectory;
+    return zxing.zx.readBarcode(
+      Uint8List.fromList(png.map((pixel) => pixel.r.toInt()).toList()),
+      zxing.DecodeParams(
+        width: png.width,
+        height: png.height,
+        format: format,
+        tryHarder: true,
+      ),
+    );
+  } finally {
+    Directory.current = originalDirectory;
+    decodeDirectory.deleteSync(recursive: true);
+  }
+}
 
 FortuneSheetPainter _painter(WidgetTester tester) => tester
     .widgetList<CustomPaint>(
@@ -223,6 +248,217 @@ Future<void> _applyProperties(WidgetTester tester, FortuneSheetController contro
 }
 
 void main() {
+  testWidgets('GS1 PNG identifies C1 Q3 d2 and preserves AI separators', (
+    tester,
+  ) async {
+    for (final format in [
+      (id: 'code128', aim: ']C1', native: zxing.Format.code128),
+      (id: 'qrCode', aim: ']Q3', native: zxing.Format.qrCode),
+      (id: 'dataMatrix', aim: ']d2', native: zxing.Format.dataMatrix),
+    ]) {
+      for (final payload in [
+        '0108809357930266',
+        '010880935793026610LOT-A\u001d211234',
+        '010880935793026610LOT%XYZ',
+      ]) {
+        final rendered = await tester.runAsync(
+          () => labelSheetBarcodeRenderer(
+            FortuneBarcodeRequest(
+              text: payload,
+              formatId: format.id,
+              width: 480,
+              height: 180,
+              rotation: 0,
+              barHeight: 70,
+              showHumanReadableText: true,
+              isGs1: true,
+            ),
+          ),
+        );
+        expect(rendered, isNotNull);
+        final png = image.decodePng(rendered!.bytes)!;
+        final padded = image.Image(
+          width: png.width + 40,
+          height: png.height + 40,
+        )..clear(image.ColorRgb8(255, 255, 255));
+        image.compositeImage(padded, png, dstX: 20, dstY: 20);
+        final decoded = gs1.MultiFormatReader().decode(
+          gs1.BinaryBitmap(
+            gs1.HybridBinarizer(
+              gs1.RGBLuminanceSource.orig(
+                padded.width,
+                padded.height,
+                Uint8List.fromList(
+                  padded.map((pixel) => pixel.r.toInt()).toList(),
+                ),
+              ),
+            ),
+          ),
+          const gs1.DecodeHint(assumeGs1: true, tryHarder: true),
+        );
+        expect(
+          decoded.resultMetadata?[gs1.ResultMetadataType.symbologyIdentifier],
+          format.aim,
+        );
+        final expected = switch (format.id) {
+          'code128' => ']C1$payload',
+          'dataMatrix' => '\u001d$payload',
+          _ => payload,
+        };
+        expect(decoded.text, expected);
+        if (const bool.fromEnvironment('BARCODE_HEIGHT_NATIVE')) {
+          final native = _decodeNativeBarcode(padded, format.native);
+          expect(native.isValid, isTrue);
+        }
+      }
+    }
+  });
+
+  testWidgets('native GS1 and ordinary formats preserve trailing percent text', (
+    tester,
+  ) async {
+    const payload = '010880935793026610LOT%X';
+    for (final format in [
+      (
+        id: 'code128',
+        gs1Aim: ']C1',
+        plainAim: ']C0',
+        native: zxing.Format.code128,
+      ),
+      (
+        id: 'qrCode',
+        gs1Aim: ']Q3',
+        plainAim: ']Q1',
+        native: zxing.Format.qrCode,
+      ),
+      (
+        id: 'dataMatrix',
+        gs1Aim: ']d2',
+        plainAim: ']d1',
+        native: zxing.Format.dataMatrix,
+      ),
+    ]) {
+      for (final isGs1 in [false, true]) {
+        final rendered = await tester.runAsync(
+          () => labelSheetBarcodeRenderer(
+            FortuneBarcodeRequest(
+              text: payload,
+              formatId: format.id,
+              width: 480,
+              height: 180,
+              rotation: 0,
+              barHeight: 70,
+              isGs1: isGs1,
+            ),
+          ),
+        );
+        final png = image.decodePng(rendered!.bytes)!;
+        final padded = image.Image(
+          width: png.width + 40,
+          height: png.height + 40,
+        )..clear(image.ColorRgb8(255, 255, 255));
+        image.compositeImage(padded, png, dstX: 20, dstY: 20);
+        final decoded = gs1.MultiFormatReader().decode(
+          gs1.BinaryBitmap(
+            gs1.HybridBinarizer(
+              gs1.RGBLuminanceSource.orig(
+                padded.width,
+                padded.height,
+                Uint8List.fromList(
+                  padded.map((pixel) => pixel.r.toInt()).toList(),
+                ),
+              ),
+            ),
+          ),
+          const gs1.DecodeHint(assumeGs1: true, tryHarder: true),
+        );
+        expect(
+          decoded.resultMetadata?[gs1.ResultMetadataType.symbologyIdentifier],
+          isGs1 ? format.gs1Aim : format.plainAim,
+        );
+        // The Dart reader drops a final character after %% in GS1 alpha mode;
+        // use the independent native reader for the complete payload contract.
+        final native = _decodeNativeBarcode(padded, format.native);
+        expect(native.isValid, isTrue);
+        expect(native.text, isGs1 ? '(01)08809357930266(10)LOT%X' : payload);
+      }
+    }
+  }, skip: !const bool.fromEnvironment('BARCODE_HEIGHT_NATIVE'));
+
+  test(
+    'GS1 renderer rejects non GS1 formats instead of ordinary encoding',
+    () async {
+      for (final format in [
+        'ean13',
+        'ean8',
+        'itf',
+        'upca',
+        'code39',
+        'code93',
+        'microQRCode',
+        'aztec',
+        'codabar',
+        'upce',
+      ]) {
+        await expectLater(
+          labelSheetBarcodeRenderer(
+            FortuneBarcodeRequest(
+              text: '0108809357930266',
+              formatId: format,
+              width: 480,
+              height: 180,
+              rotation: 0,
+              isGs1: true,
+            ),
+          ),
+          throwsArgumentError,
+        );
+      }
+    },
+  );
+
+  testWidgets(
+    'GS1 reported 120px label geometry remains decodable',
+    (tester) async {
+      for (final format in ['code128', 'qrCode', 'dataMatrix']) {
+        final request = FortuneBarcodeRequest(
+          text: '0108809357930266',
+          formatId: format,
+          width: 120,
+          height: 60.01889763779528,
+          barHeight: 38,
+          rotation: 0,
+          isGs1: true,
+          showHumanReadableText: true,
+        );
+        expect(labelSheetBarcodeOutputSize(request), (width: 120, height: 60));
+        final result = await tester.runAsync(
+          () => labelSheetBarcodeRenderer(request),
+        );
+        final png = image.decodePng(result!.bytes)!;
+        expect(png.height, 60);
+        expect(png.width, format == 'code128' ? greaterThan(120) : 120);
+        if (format == 'code128') {
+          expect(result.bodyHeight, 38);
+        }
+        final padded = image.Image(
+          width: png.width + 40,
+          height: png.height + 40,
+        )..clear(image.ColorRgb8(255, 255, 255));
+        image.compositeImage(padded, png, dstX: 20, dstY: 20);
+        // The independent native reader verifies the complete captioned image.
+        final native = _decodeNativeBarcode(padded, switch (format) {
+          'code128' => zxing.Format.code128,
+          'qrCode' => zxing.Format.qrCode,
+          _ => zxing.Format.dataMatrix,
+        });
+        expect(native.isValid, isTrue, reason: format);
+        expect(native.text, '(01)08809357930266', reason: format);
+      }
+    },
+    skip: !const bool.fromEnvironment('BARCODE_HEIGHT_NATIVE'),
+  );
+
   testWidgets('QR caption keeps the complete square bitmap above its text', (
     tester,
   ) async {
@@ -334,31 +570,8 @@ void main() {
               height: png.height + 40,
             )..clear(image.ColorRgb8(255, 255, 255));
             image.compositeImage(padded, png, dstX: 20, dstY: 20);
-            final originalDirectory = Directory.current;
-            final decodeDirectory = Directory.systemTemp.createTempSync(
-              'label-manager-barcode-decode-',
-            );
-            late final zxing.Code decoded;
-            try {
-              // Debug native DLLs may write threshold images in the CWD.
-              Directory.current = decodeDirectory;
-              decoded = zxing.zx.readBarcode(
-                Uint8List.fromList(
-                  padded.map((pixel) => pixel.r.toInt()).toList(),
-                ),
-                zxing.DecodeParams(
-                  width: padded.width,
-                  height: padded.height,
-                  format: format == 'qrCode'
-                      ? zxing.Format.qrCode
-                      : zxing.Format.dataMatrix,
-                  tryHarder: true,
-                ),
-              );
-            } finally {
-              Directory.current = originalDirectory;
-              decodeDirectory.deleteSync(recursive: true);
-            }
+            final decoded = _decodeNativeBarcode(padded,
+              format == 'qrCode' ? zxing.Format.qrCode : zxing.Format.dataMatrix);
             expect(
               decoded.isValid,
               isTrue,
@@ -476,7 +689,9 @@ void main() {
       formats: labelSheetBarcodeFormats,
       connectionOptions: const [
         FortuneObjectConnectionOption(value: '#GS1', label: 'GS1', formatId: 'code128',
-          excludedFormatIds: {'code39', 'microQRCode', 'code93'}),
+          isGs1: true,
+          excludedFormatIds: {'code39', 'microQRCode', 'code93', 'ean13',
+            'ean8', 'itf', 'upca', 'upce', 'aztec', 'codabar'}),
       ]);
     await _openDialog(tester);
     await _tapDialog(tester, fortuneBarcodeObjectIdInputRect);
@@ -486,7 +701,7 @@ void main() {
         menu.width, fortuneContextMenuRowHeight);
     });
     final expected = labelSheetBarcodeFormats
-        .where((format) => !const {'code39', 'microQRCode', 'code93'}.contains(format.id))
+        .where((format) => const {'code128', 'qrCode', 'dataMatrix'}.contains(format.id))
         .map((format) => format.label).toList();
     expect(_painter(tester).barcodeFormatOptions, expected);
     expect(_painter(tester).barcodePreserveTemplateFormat, isTrue);
@@ -496,6 +711,8 @@ void main() {
     final barcode = controller.getSheet(id: 'label')!.images.single;
     expect(barcode.extraFields[fortuneBarcodeObjectIdExtraKey], '#GS1');
     expect(barcode.extraFields['barcodeFormatId'], 'code128');
+    expect(barcode.extraFields['barcodeGs1'], isTrue);
+    expect(requests.last.isGs1, isTrue);
     expect(barcode.extraFields['preserveTemplateBarcodeFormat'], isTrue);
   });
 
@@ -505,7 +722,9 @@ void main() {
       formats: labelSheetBarcodeFormats,
       connectionOptions: const [
         FortuneObjectConnectionOption(value: '#GS1', label: 'GS1', formatId: 'code128',
-          excludedFormatIds: {'code39', 'microQRCode', 'code93'}),
+          isGs1: true,
+          excludedFormatIds: {'code39', 'microQRCode', 'code93', 'ean13',
+            'ean8', 'itf', 'upca', 'upce', 'aztec', 'codabar'}),
       ],
       initialImages: const [
         FortuneImage(id: 'legacy', src: '', left: 10, top: 10, width: 120, height: 60,
@@ -522,9 +741,7 @@ void main() {
     final items = tester.widget<DropdownButton<String>>(
       find.descendant(of: format, matching: find.byType(DropdownButton<String>)),
     ).items!.map((item) => item.value);
-    expect(items, isNot(contains('code39')));
-    expect(items, isNot(contains('microQRCode')));
-    expect(items, isNot(contains('code93')));
+    expect(items, unorderedEquals(['code128', 'qrCode', 'dataMatrix']));
     final module = find.byKey(const ValueKey('fortune-object-property-moduleScale'));
     await _revealProperty(tester, module);
     expect(tester.widget<TextField>(module).enabled, isFalse);
@@ -534,6 +751,8 @@ void main() {
     await _applyProperties(tester, controller);
     expect(controller.objectSelection.activeImage!.extraFields['preserveTemplateBarcodeFormat'], isTrue);
     expect(requests.last.formatId, 'code128');
+    expect(requests.last.isGs1, isTrue);
+    expect(controller.objectSelection.activeImage!.extraFields['barcodeGs1'], isTrue);
     controller.handleUndo();
     await tester.pumpAndSettle();
     expect(controller.objectSelection.activeImage!.extraFields['barcodeFormatId'], 'code128');
