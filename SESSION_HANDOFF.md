@@ -1,5 +1,17 @@
 # SESSION HANDOFF
 
+## 완료: 발행내역 대량 조회와 공통 시트 스크롤 렉 (1.8.30)
+- 제출 `메뉴_시트 스크롤 렉 현상.log` 버전1.8.22, 상세57,905건168,816ms/ODBC응답168,643ms, 합계1,959ms, 최종표57,948행170,829ms 확인.
+- 공통 FortuneTable body는 lazy ListView지만 row-number gutter는 매 스크롤 전체행 List.generate/Column 재생성. 수정 전 안전한2,000행 fixture에서 행번호2,000개로 bounded(<30) 회귀 실패 확인. 화면에 필요한 행번호만 생성하도록 수정,58,000행의 시작/소수offset/맨끝에서도30개미만 및 기존 텍스트 inset/정렬 보존 검증 통과.
+- ODBC _readCell은 길이0인 빈문자열/바이너리에도 fallback262,144bytes를 calloc. 실제 reader를 좁은 getData callback으로 격리해 수정전 빈셀의 불필요한2번째buffer읽기 회귀 실패 확인. 길이0은 즉시빈값 반환, NULL/한글/바이너리/실제오류 전파3건 통과. 기존 numeric/bit 변환은 유지. 실행/수신 시간 구분 진단 추가.
+- 발행내역 auto-fit은 전체행×전체열 TextPainter/문자열 signature 스캔. 수정 전2,003행의 text scaling73,124회로 bounded(<15,000) 실패. 기존 revision/sample API로 첫200행만 auto-fit/동일결과 재계산 생략,58,003행 전체보존·합계·측정상한 회귀 통과. 수동 열폭 조절 유지, 뒤쪽 긴값 잘림 시 조절 필요를 README에 명시.
+- 58,000×24=1,392,000 빈셀 격리배치 실제reader215ms, length read1,392,000회/추가buffer read0회. SQLGetData는 모의 callback, native 메모리 처리 경로 사용. 실제DB 조회시간/네트워크/SQL실행계획 개선 수치가 아니므로 제출169초와 직접비교 금지.
+- 최종 회귀: ODBC reader/connection/params, FortuneTable navigation, print history/index/log 7파일41/41 + 공통 FortuneTable/라벨출력session/print history 3파일111/111(중복5건 제외147건) 통과. 로그 tmp/test_sheet_performance_1.8.30.log 및 tmp/test_sheet_consumers_1.8.30.log(Git 제외).
+- 변경 Dart6파일 analyzer --no-fatal-infos exit0, 오류/경고 없음. 최초 CountingTextScaler의 immutable warning은 final callback+외부counter로 수정 후 재검증. 기존 material import deprecated info4건은 HEAD 동일import 확인, IDE 변경파일 diagnostics 오류없음 및 diff공백검사 통과.
+- pubspec1.8.29→1.8.30 PATCH(기존 대량행 렌더/빈셀 처리 비용 제거, 저장/API/SQL계약 변경 없음), README 갱신. 관련9파일 분리 커밋 예정, push 없음.
+- DTD 기존 연결에 실행앱 없음. 다음 사용자 확인: 새1.8.30에서 동일조건 조회 후 printHistoryQuery 및 OdbcMssqlDriver resultTiming executeMs/fetchMs/rowCount 비교, 휠/스크롤바의 대량행 중간·맨끝 이동 확인. 실제운영 DB조회/실물인쇄/실행앱 프레임성능은 미검증.
+- SQL 수정 전 git history(50634394/f0ecdc30)와 인접 인덱스 tests 확인, SQL Server2017/호환성100 및 기존 승인 인덱스 계약 유지. 운영 DB 접속/변경, 앱 실행, 실제 인쇄 없음. 사용자 app.dart/lock4개 보존·제외.
+
 ## 완료: 숫자가 아닌 매수 품목의 출력 이동/체크 실패 (1.8.29)
 - 제출 `메뉴_검색 및 치환 체크후 발행으로 이동시 이동불가 현상.log` 버전1.8.22 확인. searchReplaceNavigation moveFailed의 실제 값 a, 발행매수 FormatException으로 이동 중단.
 - 검색치환 출력 이동과 품목 발행 체크 모두 _syncLabelPrintRows→resolveLabelPrintCopies 사용. 비정수 매수는 0장으로 목록에 유지하고 0장 품목은 실제 발행 unit에서 제외. 기존 manual 매수 편집/원본 DB값/목록 순서 유지.

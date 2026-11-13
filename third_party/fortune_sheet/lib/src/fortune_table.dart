@@ -692,12 +692,23 @@ class _FortuneTableState<T> extends State<FortuneTable<T>> {
                               child: AnimatedBuilder(
                                 animation: _vScrollBody,
                                 builder: (context, _) {
+                                  final offset = _vScrollBody.hasClients
+                                      ? math.max(0.0, _vScrollBody.offset)
+                                      : 0.0;
+                                  final firstRow = math.min(
+                                    widget.rows.length,
+                                    (offset / widget.rowHeight).floor(),
+                                  );
+                                  final visibleRowCount = math.min(
+                                    widget.rows.length - firstRow,
+                                    (bodyViewportHeight / widget.rowHeight)
+                                            .ceil() +
+                                        1,
+                                  );
                                   return Transform.translate(
                                     offset: Offset(
                                       0,
-                                      _vScrollBody.hasClients
-                                          ? -_vScrollBody.offset
-                                          : 0,
+                                      firstRow * widget.rowHeight - offset,
                                     ),
                                     child: OverflowBox(
                                       alignment: Alignment.topLeft,
@@ -705,13 +716,13 @@ class _FortuneTableState<T> extends State<FortuneTable<T>> {
                                       maxHeight: double.infinity,
                                       child: SizedBox(
                                         height:
-                                            widget.rows.length *
+                                            visibleRowCount *
                                             widget.rowHeight,
                                         child: Column(
                                           children: List.generate(
-                                            widget.rows.length,
+                                            visibleRowCount,
                                             (index) => _rowHeaderCell(
-                                              '${index + 1}',
+                                              '${firstRow + index + 1}',
                                               _headerColor,
                                               widget.rowHeight,
                                             ),

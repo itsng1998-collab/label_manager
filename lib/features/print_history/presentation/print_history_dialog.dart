@@ -642,6 +642,8 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
                         rows: _rows,
                         columns: _columns,
                         autoFitColumns: true,
+                        autoFitRevision: _rows,
+                        autoFitSampleSize: 200,
                         fillLastColumn: false,
                         keyboardSelectionShortcutsEnabled: false,
                         rowColorBuilder: (row, index, selected) =>

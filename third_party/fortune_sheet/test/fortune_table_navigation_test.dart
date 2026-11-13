@@ -5,6 +5,53 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fortune_sheet/fortune_sheet.dart';
 
 void main() {
+  testWidgets('large table builds only visible row numbers while scrolling', (
+    tester,
+  ) async {
+    final rows = List<int>.generate(58000, (index) => index);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          height: 300,
+          child: FortuneTable<int>(
+            rows: rows,
+            columns: [
+              FortuneTableColumn<int>(
+                id: 'value',
+                header: '값',
+                text: (row) => 'row-$row',
+              ),
+            ],
+            autoFitColumns: false,
+            rowHeight: 30,
+          ),
+        ),
+      ),
+    ));
+    int rowNumberCount() => tester.widgetList<Text>(find.byType(Text))
+        .where((text) => RegExp(r'^\d+$').hasMatch(text.data ?? ''))
+        .length;
+    expect(rowNumberCount(), lessThan(30));
+    final textInset = tester.getTopLeft(find.text('1')).dy -
+        tester.getTopLeft(find.text('row-0')).dy;
+
+    final list = tester.widget<ListView>(find.byType(ListView));
+    list.controller!.jumpTo(12000.5);
+    await tester.pump();
+    expect(rowNumberCount(), lessThan(30));
+    expect(find.text('row-400'), findsOneWidget);
+    final number = tester.getTopLeft(find.text('401')).dy;
+    final value = tester.getTopLeft(find.text('row-400')).dy;
+    expect(number - value, closeTo(textInset, 1));
+
+    list.controller!.jumpTo(list.controller!.position.maxScrollExtent);
+    await tester.pump();
+    expect(rowNumberCount(), lessThan(30));
+    expect(find.text('${rows.length}'), findsOneWidget);
+    expect(find.text('row-${rows.length - 1}'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Enter and Tab move to the next editable cell across rows', (
     tester,
   ) async {

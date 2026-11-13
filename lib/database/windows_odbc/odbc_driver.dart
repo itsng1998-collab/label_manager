@@ -30,6 +30,75 @@ List<String> odbcSqlServerDriverNames() => const <String>[
 bool odbcErrorAllowsDriverFallback(OdbcException error) =>
     error.sqlState?.trim().toUpperCase() == 'IM002';
 
+@visibleForTesting
+String? readOdbcCell({
+  required bool binary,
+  required int Function(
+    int targetType,
+    Pointer<Void> buffer,
+    int bufferLength,
+    Pointer<IntPtr> indicator,
+  ) getData,
+  required OdbcException Function(String message) buildError,
+}) {
+  bool success(int rc) =>
+      rc == OdbcConst.sqlSuccess || rc == OdbcConst.sqlSuccessWithInfo;
+  final indicator = calloc<IntPtr>();
+  try {
+    final probeRc = getData(
+      binary ? OdbcConst.sqlCBinary : OdbcConst.sqlCWChar,
+      nullptr,
+      0,
+      indicator,
+    );
+    if (!success(probeRc)) {
+      throw buildError('SQLGetData length failed: $probeRc');
+    }
+    final indicatorValue = indicator.value;
+    if (indicatorValue == OdbcConst.sqlNullData) return null;
+    if (indicatorValue == 0) return '';
+    const fallbackBytes = 262144;
+    final capacity = indicatorValue > 0 ? indicatorValue : fallbackBytes;
+    if (binary) {
+      final bytes = calloc<Uint8>(capacity);
+      try {
+        final rc = getData(
+          OdbcConst.sqlCBinary, bytes.cast(), capacity, indicator,
+        );
+        if (!success(rc) && rc != OdbcConst.sqlNoData) {
+          throw buildError('SQLGetData (binary) failed: $rc');
+        }
+        final rawLength = indicator.value;
+        final safeLength = rawLength <= 0
+            ? 0
+            : rawLength > capacity ? capacity : rawLength;
+        return base64Encode(bytes.asTypedList(safeLength));
+      } finally {
+        calloc.free(bytes);
+      }
+    }
+    final adjustedCapacity = capacity + 2;
+    final evenCapacity = (adjustedCapacity & 1) == 0
+        ? adjustedCapacity
+        : adjustedCapacity + 1;
+    final raw = calloc<Uint16>(evenCapacity ~/ 2);
+    try {
+      final rc = getData(
+        OdbcConst.sqlCWChar, raw.cast(), evenCapacity, indicator,
+      );
+      if (!success(rc) && rc != OdbcConst.sqlNoData) {
+        throw buildError('SQLGetData failed: $rc');
+      }
+      final lengthChars = indicator.value > 0 ? indicator.value ~/ 2 : 0;
+      return raw.cast<Utf16>().toDartStringWithLength(lengthChars);
+    } finally {
+      calloc.free(raw);
+    }
+  } finally {
+    calloc.free(indicator);
+  }
+}
+
 class OdbcMssqlDriver implements DbDriver {
   OdbcMssqlDriver({void Function(String message)? logger}) : _logger = logger;
 
@@ -133,6 +202,7 @@ class OdbcMssqlDriver implements DbDriver {
       final bindings = OdbcBindings.instance;
       Pointer<Utf16>? sqlPtr;
       final paramBindings = <_BoundParameter>[];
+      final executeWatch = Stopwatch()..start();
       try {
         if (params == null || params.isEmpty) {
           if (!isDbConnectionProbeSql(sql)) {
@@ -184,7 +254,17 @@ class OdbcMssqlDriver implements DbDriver {
             );
           }
         }
-        return _collectResults(stmt);
+        executeWatch.stop();
+        final fetchWatch = Stopwatch()..start();
+        final result = _collectResults(stmt);
+        if (result['rows'] case final List rows
+            when !isDbConnectionProbeSql(sql)) {
+          _log(
+            '[OdbcMssqlDriver] resultTiming executeMs=${executeWatch.elapsedMilliseconds} '
+            'fetchMs=${fetchWatch.elapsedMilliseconds} rowCount=${rows.length}',
+          );
+        }
+        return result;
       } on OdbcException catch (error) {
         if (odbcErrorInvalidatesConnection(error)) {
           _connected = false;
@@ -386,94 +466,24 @@ class OdbcMssqlDriver implements DbDriver {
 
   dynamic _readCell(OdbcStatement stmt, int columnIndex, int sqlType) {
     final bindings = OdbcBindings.instance;
-    final indicator = calloc<IntPtr>();
-    try {
-      final indicatorValue = () {
-        bindings.sqlGetData(
+    final value = readOdbcCell(
+      binary: _isBinaryType(sqlType),
+      getData: (targetType, buffer, bufferLength, indicator) =>
+          bindings.sqlGetData(
           stmt.handle,
           columnIndex,
-          _isBinaryType(sqlType) ? OdbcConst.sqlCBinary : OdbcConst.sqlCWChar,
-          nullptr,
-          0,
+          targetType,
+          buffer,
+          bufferLength,
           indicator,
-        );
-        return indicator.value;
-      }();
-      if (indicatorValue == OdbcConst.sqlNullData) {
-        return null;
-      }
-      const fallbackBytes = 262144;
-      var requestedBytes = indicatorValue > 0 ? indicatorValue : 0;
-      if (requestedBytes == 0 && indicatorValue < 0) {
-        requestedBytes = fallbackBytes;
-      }
-      if (_isBinaryType(sqlType)) {
-        final capacity = requestedBytes > 0 ? requestedBytes : fallbackBytes;
-        final bytes = calloc<Uint8>(capacity);
-        try {
-          final rc = bindings.sqlGetData(
-            stmt.handle,
-            columnIndex,
-            OdbcConst.sqlCBinary,
-            bytes.cast(),
-            capacity,
-            indicator,
-          );
-          if (!_isSuccess(rc) && rc != OdbcConst.sqlNoData) {
-            throw buildOdbcError(
-              OdbcConst.sqlHandleStmt,
-              stmt.handle,
-              fallback: 'SQLGetData (binary) failed: $rc',
-            );
-          }
-          final rawLength = indicator.value;
-          final safeLength = rawLength <= 0
-              ? 0
-              : rawLength > capacity
-              ? capacity
-              : rawLength;
-          final data = bytes.asTypedList(safeLength);
-          return base64Encode(data);
-        } finally {
-          calloc.free(bytes);
-        }
-      } else {
-        final capacity = requestedBytes > 0 ? requestedBytes : fallbackBytes;
-        final adjustedCapacity = capacity > 0
-            ? capacity + 2
-            : fallbackBytes + 2;
-        final evenCapacity = (adjustedCapacity & 1) == 0
-            ? adjustedCapacity
-            : adjustedCapacity + 1;
-        final charCount = evenCapacity ~/ 2;
-        final raw = calloc<Uint16>(charCount > 0 ? charCount : 1);
-        final buffer = raw.cast<Utf16>();
-        try {
-          final rc = bindings.sqlGetData(
-            stmt.handle,
-            columnIndex,
-            OdbcConst.sqlCWChar,
-            raw.cast(),
-            evenCapacity,
-            indicator,
-          );
-          if (!_isSuccess(rc) && rc != OdbcConst.sqlNoData) {
-            throw buildOdbcError(
-              OdbcConst.sqlHandleStmt,
-              stmt.handle,
-              fallback: 'SQLGetData failed: $rc',
-            );
-          }
-          final lengthChars = indicator.value > 0 ? indicator.value ~/ 2 : 0;
-          final value = buffer.toDartStringWithLength(lengthChars);
-          return _convertValue(sqlType, value);
-        } finally {
-          calloc.free(raw);
-        }
-      }
-    } finally {
-      calloc.free(indicator);
-    }
+        ),
+      buildError: (message) => buildOdbcError(
+        OdbcConst.sqlHandleStmt, stmt.handle, fallback: message,
+      ),
+    );
+    return value == null || _isBinaryType(sqlType)
+        ? value
+        : _convertValue(sqlType, value);
   }
 
   dynamic _convertValue(int sqlType, String value) {

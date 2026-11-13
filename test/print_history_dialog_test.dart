@@ -3,12 +3,28 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fortune_sheet/fortune_sheet.dart';
 import 'package:label_manager/features/print_history/domain/print_log.dart';
 import 'package:label_manager/features/print_history/presentation/print_history_dialog.dart';
 import 'package:label_manager/features/cooperator/domain/cooperator.dart';
 import 'package:label_manager/features/customer/domain/customer.dart';
 import 'package:label_manager/core/user.dart';
 import 'package:label_manager/widgets/modeless_dropdown_form_field.dart';
+
+class _CountingTextScaler extends TextScaler {
+  const _CountingTextScaler(this.onScale);
+
+  final VoidCallback onScale;
+
+  @override
+  double get textScaleFactor => 1;
+
+  @override
+  double scale(double fontSize) {
+    onScale();
+    return fontSize;
+  }
+}
 
 void main() {
   const initialCooperator = Cooperator(id: 'coop1', name: '협력업체 1');
@@ -55,9 +71,16 @@ void main() {
     required PrintHistorySummaryQuery querySummary,
     PrintHistoryDetailQuery? queryDetail,
     PrintHistoryIndexEnsurer? ensureQueryIndex,
+    TextScaler? textScaler,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
+        builder: (context, child) => textScaler == null
+            ? child!
+            : MediaQuery(
+                data: MediaQuery.of(context).copyWith(textScaler: textScaler),
+                child: child!,
+              ),
         home: Scaffold(
           body: SizedBox(
             width: 1400,
@@ -85,6 +108,47 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets('large history keeps all rows with bounded auto-fit work', (
+    tester,
+  ) async {
+    var scaleCalls = 0;
+    final scaler = _CountingTextScaler(() => scaleCalls++);
+    await pumpContent(
+      tester,
+      grade: UserGrade.CLIENT_USER,
+      textScaler: scaler,
+      query: ({
+        required startDate,
+        required endDate,
+        required searchType,
+        required searchText,
+        customerId,
+      }) async => List<PrintLog>.filled(58000, printLog()),
+      querySummary: ({
+        required startDate,
+        required endDate,
+        customerName,
+      }) async => const [
+        PrintLogSummary(
+          labelSizeName: '라벨 1',
+          totalPrintCount: 232000,
+          periodPrintCount: 232000,
+        ),
+      ],
+    );
+    scaleCalls = 0;
+    await tester.tap(find.text('조회'));
+    await tester.pumpAndSettle();
+    final table = tester.widget<FortuneTable<PrintHistoryTableRow>>(
+      find.byType(FortuneTable<PrintHistoryTableRow>),
+    );
+    expect(table.rows.length, 58003);
+    expect(scaleCalls, lessThan(15000));
+    expect(table.rows.first.printCount, 232000);
+    expect(table.rows.last.log!.itemName, '상품 1');
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('system admin queries current customer and opens row detail', (
     tester,
