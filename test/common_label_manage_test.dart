@@ -19,6 +19,7 @@ import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_base.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_column/domain/label_column_edit.dart';
+import 'package:label_manager/features/label_column/application/label_column_save_service.dart';
 import 'package:label_manager/features/label_column/application/special_columns.dart';
 import 'package:label_manager/features/label_sheet/label_sheet_workbench.dart';
 import 'package:label_manager/features/label_sheet/presentation/common_label_manage.dart';
@@ -159,7 +160,7 @@ TColumn _storedColumn(
 }
 
 void main() {
-  for (final outcome in ['success', 'duplicate', 'save-error']) {
+  for (final outcome in ['success', 'delete-keyword', 'duplicate', 'save-error']) {
     testWidgets('nutrition insertion updates common label keywords: $outcome', (tester) async {
       final oldColumns = TColumn.datas;
       final oldSpecials = TColumnSpecial.datas;
@@ -199,7 +200,8 @@ void main() {
       var dirty = false;
       final release = Completer<void>();
       late FortuneSheetController controller;
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: CommonLabelManage(
+      CommonLabelManage buildContent() => CommonLabelManage(
+        key: const ValueKey('nutrition-common-label'),
         title: '공용라벨관리',
         labelSize: LabelSize(
           labelSizeId: 10,
@@ -233,7 +235,20 @@ void main() {
           ];
         },
         onSheetDirtyChanged: (value) => dirty = value,
-      ))));
+      );
+      final tabs = TabbedViewController([
+        TabData(
+          value: 'common_label',
+          text: '공용라벨관리',
+          content: buildContent(),
+          keepAlive: true,
+          closable: false,
+        ),
+      ]);
+      addTearDown(tabs.dispose);
+      await tester.pumpWidget(MaterialApp(
+        home: Scaffold(body: TabbedView(controller: tabs)),
+      ));
       await tester.pumpAndSettle();
       final app = tester.widget<FortuneSheetApp>(find.byType(FortuneSheetApp));
       controller = app.controller!;
@@ -260,7 +275,7 @@ void main() {
         release.complete();
       }
       await tester.pumpAndSettle();
-      if (outcome != 'success') {
+      if (outcome != 'success' && outcome != 'delete-keyword') {
         expect(find.text('영양성분표 삽입 실패'), findsOneWidget);
         expect(controller.getSheet()!.cells[const FortuneCellCoord(1, 1)], isNull);
         expect(TColumn.datas, hasLength(outcome == 'duplicate' ? 1 : 0));
@@ -272,6 +287,66 @@ void main() {
         expect(find.text('N01'), findsOneWidget);
         expect(controller.getSheet()!.cells[const FortuneCellCoord(1, 1)]?.renderedText,
             '영양정보 #N16 #N17');
+        if (outcome == 'delete-keyword') {
+          final deleted = TColumn.datas!.firstWhere((column) => column.keyword == 'N01');
+          final session = LabelColumnEditSession.fromColumns(
+            labelSizeId: 10,
+            columns: TColumn.datas!,
+          ).remove('column:${deleted.columnId}');
+          final deletedIds = <int>{};
+          var sessionReloads = 0;
+          await executeLabelColumnSaveAndReload(
+            LabelColumnDialogSaveCommand(
+              labelSizeId: 10,
+              customerId: 1,
+              labelColumns: session.toSaveCommand(),
+              customerColumns: null,
+            ),
+            save: (command) async {
+              deletedIds.addAll(command.labelColumns!.deletedColumnIds);
+            },
+            reload: () => reloadLabelColumnsAfterSave(
+              preserveCommonLabelDraft: dirty,
+              reloadColumns: () async {
+                TColumn.datas = [
+                  for (final draft in session.workingColumns) draft.column,
+                ];
+                refreshCommonLabelTabContent(
+                  controller: tabs,
+                  buildContent: buildContent,
+                );
+                return true;
+              },
+              reloadSession: () async {
+                sessionReloads++;
+                return true;
+              },
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(deletedIds, {deleted.columnId});
+          expect(sessionReloads, 0);
+          final used = tester.widget<FortuneTable<TColumnBase>>(
+            find.byType(FortuneTable<TColumnBase>).last,
+          );
+          expect(used.rows, hasLength(16));
+          expect(used.rows.any((column) => column.keyword == 'N01'), isFalse);
+          expect(find.text('N01'), findsNothing);
+          expect(find.text('N02'), findsOneWidget);
+          final checks = tester.widget<LabelSheetPage>(
+            find.byType(LabelSheetPage),
+          ).requiredChecks;
+          expect(checks, hasLength(16));
+          expect(checks.any((check) => check.keyword == 'N01'), isFalse);
+          expect(
+            tester.widget<FortuneSheetApp>(find.byType(FortuneSheetApp)).controller,
+            same(controller),
+          );
+          expect(controller.getCellValue(1, 1), '영양정보 #N16 #N17');
+          expect(controller.getCellValue(2, 1), '#N01');
+          expect(dirty, isTrue);
+          expect(tabs.selectedTab?.value, 'common_label');
+        }
         expect(controller.getSheet()!.cells[const FortuneCellCoord(16, 1)]?.renderedText,
             '#N15');
         expect(dirty, isTrue);
@@ -283,7 +358,7 @@ void main() {
         controller.handleUndo();
         await tester.pumpAndSettle();
         expect(controller.getSheet()!.cells[const FortuneCellCoord(1, 1)], isNull);
-        expect(TColumn.datas, hasLength(17));
+        expect(TColumn.datas, hasLength(outcome == 'delete-keyword' ? 16 : 17));
         controller.handleRedo();
         await tester.pumpAndSettle();
         expect(controller.getSheet()!.cells[const FortuneCellCoord(1, 1)]?.renderedText,
