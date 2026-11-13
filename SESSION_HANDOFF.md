@@ -7,7 +7,7 @@
 - 신규회귀 통과: 최신 항목명/필수등록 체크 및 LabelSheetPage requiredChecks/requiredKeywords 갱신, 미저장 셀값·controller/state·dirty·선택탭 유지. 최종 common_label_manage/label_column_save/label_column_edit_dialog/home_page_manager_session 4파일107/107 통과. 저장 실패/커밋 결과 불명·미저장 라벨 보존·기존 snapshot baseline 계약 포함.
 - 변경 Dart2파일 analyze --no-fatal-infos exit0, 오류/경고 없음. 기존 material import deprecated info2건은 HEAD 동일import 확인. IDE diagnostics 오류없음, diff 공백검사 통과.
 - 1.8.33→1.8.34 PATCH(기존 저장 후 표시갱신 버그수정, 모델/SQL/API 계약 유지), README 사용항목 갱신 설명 추가.
-- 관련5파일만 커밋 예정. 다음 사용자 확인: 사용항목 필수등록 체크→항목편집 누락검사 해제/적용/저장 후 사용항목 체크 해제 및 최신 이름 반영, 기존 라벨 미저장 편집 유지. 제출로그의 실제 저장실패 Exception은 확인되지 않았으며 운영DB/실행앱의 동일계정 재현은 미검증.
+- **관련5파일 분리 커밋 완료: `a72126a8`**, push 없음. 이 해시 기록은 후속 문서 전용 커밋으로 버전 재증가 없음. 다음 사용자 확인: 사용항목 필수등록 체크→항목편집 누락검사 해제/적용/저장 후 사용항목 체크 해제 및 최신 이름 반영, 기존 라벨 미저장 편집 유지. 제출로그의 실제 저장실패 Exception은 확인되지 않았으며 운영DB/실행앱의 동일계정 재현은 미검증.
 - 운영 DB/앱/실물인쇄 미실행, 첨부/로그 읽기전용, 사용자 app.dart/lock4개 보존·제외.
 
 ## 완료: 발행내역 거래처 입력 검색 선택 (1.8.33)
