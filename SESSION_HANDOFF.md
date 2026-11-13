@@ -7,7 +7,7 @@
 - 기본1D 빈 스캔원본일 때만 resolver 메시지를 원본빈값/품목 바코드값 입력 안내로 변경. 정의text가 있으면 하단글자전용·스캔값대체불가 설명 추가. 다른 형식/QR/GS1 오류와 데이터 검증·발행차단은 유지.
 - 원본빈값+정상 caption/빈 caption 회귀2건 및 정식 TColumnContent 조회의 같은caption 정상→빈원본→정상 미리보기 회귀1건, 수정 전 모두기존메시지로 실패/수정 후3/3 통과. 빈원본은 인코더 미호출·오류 placeholder 유지, 정상은원본스캔값/하단값 별개 및 template 불변 확인.
 - 최종 item_code_data_resolver/label_sheet_toolbar/label_column_edit_dialog/label_sheet_barcode_height의 barcode/Barcode/caption/QR/GS1 선택 회귀 **89/89 통과**. 변경 Dart3파일 analyze --no-pub --no-fatal-infos 오류/경고 없음(기존 material import info1건, git blame 확인). IDE 변경파일/pubspec 오류 없음, 공백검사 통과.
-- 1.8.36→1.8.37 PATCH(국소 오류 안내 수정, DB/스캔/저장 계약 유지), README 원인과 입력 안내 보강. 관련6파일 분리커밋 준비, push 없음. 운영DB 원본조회/데이터수정/실제인쇄 미실행.
+- 1.8.36→1.8.37 PATCH(국소 오류 안내 수정, DB/스캔/저장 계약 유지), README 원인과 입력 안내 보강. **관련6파일 분리커밋 완료: `f8adcf9c`**, push 없음. 해시 기록 후속 문서 전용 커밋은 버전 재증가 없음. 운영DB 원본조회/데이터수정/실제인쇄 미실행.
 - 다음 사용자 확인: 같은 하단글자라도 BARCODE 원본이 빈 품목은 원본빈값/바코드값 입력 안내, 정상 품목은 원래 스캔값·정의text 하단글자 유지. 실제 계정·운영DB의2/6번째 원본값과 실물 출력은 미검증.
 
 ## 완료: 항목편집 저장의 불필요한 SQL 축소 (1.8.36)
