@@ -11,6 +11,7 @@ import 'package:label_manager/features/customer/data/customer_dao.dart';
 import 'package:label_manager/features/cooperator/domain/cooperator.dart';
 import 'package:label_manager/features/customer/domain/customer.dart';
 import 'package:label_manager/core/user.dart';
+import 'package:label_manager/core/admin_connect_session.dart';
 import 'package:label_manager/utils/regression_debug_log.dart';
 import 'package:label_manager/widgets/blocking_date_picker.dart';
 import 'package:label_manager/widgets/blocking_modeless_dialog.dart';
@@ -129,6 +130,7 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
 
   bool get _isSystemAdmin => widget.userGrade == UserGrade.SYSTEM_ADMIN_USER;
   bool get _isCoopAdmin => widget.userGrade == UserGrade.COOP_ADMIN_USER;
+  bool get _isAdministrator => isAdministratorGrade(widget.userGrade);
 
   @override
   void initState() {
@@ -226,6 +228,14 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
 
   void _changeSearchType(PrintLogSearchType? searchType) {
     if (searchType == null || _querying) return;
+    if (!_isAdministrator && searchType == PrintLogSearchType.customerName) {
+      RegressionDebugLog.event(
+        'printHistoryQuery',
+        'searchTypeDenied',
+        fields: {'userGrade': widget.userGrade.name, 'searchType': searchType.name},
+      );
+      return;
+    }
     setState(() {
       _searchType = searchType;
       _rows = const [];
@@ -240,11 +250,19 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
   }
 
   Future<void> _query() async {
-    final customer = _selectedCustomer;
+    final customer = _isAdministrator
+        ? _selectedCustomer
+        : widget.initialCustomer;
     if (customer == null || _querying || _initializing) return;
     setState(() => _querying = true);
     final queryWatch = Stopwatch()..start();
     try {
+      if (!_isAdministrator && _searchType == PrintLogSearchType.customerName) {
+        throw StateError('현재 계정에서는 거래처 검색을 사용할 수 없습니다.');
+      }
+      if (!_isAdministrator && customer.customerId <= 0) {
+        throw StateError('현재 거래처 정보를 확인할 수 없습니다.');
+      }
       final startDate = DateFormat('yyyyMMdd').format(_startDate);
       final endDate = DateFormat('yyyyMMdd').format(_endDate);
       var searchText = _searchController.text;
@@ -255,6 +273,10 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
       final customerId = customer.customerId == _allCustomer.customerId
           ? null
           : customer.customerId;
+      final queryCustomerId =
+          _isAdministrator && _searchType == PrintLogSearchType.customerName
+          ? null
+          : customerId;
       RegressionDebugLog.event(
         'printHistoryQuery',
         'queryStarted',
@@ -263,7 +285,7 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
           'endDate': endDate,
           'searchType': _searchType.name,
           'searchTextLength': searchText.length,
-          'customerId': customerId,
+          'customerId': queryCustomerId,
           'emptyItemFilterOmitted':
               _searchType == PrintLogSearchType.itemName && searchText.isEmpty,
         },
@@ -281,7 +303,7 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
         endDate: endDate,
         searchType: _searchType,
         searchText: searchText,
-        customerId: customerId,
+        customerId: queryCustomerId,
       );
       RegressionDebugLog.event(
         'printHistoryQuery',
@@ -595,19 +617,20 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
                         labelText: '검색 종류',
                         isDense: true,
                       ),
-                      items: const [
-                        DropdownMenuItem(
+                      items: [
+                        const DropdownMenuItem(
                           value: PrintLogSearchType.itemName,
                           child: Text('품명'),
                         ),
-                        DropdownMenuItem(
+                        const DropdownMenuItem(
                           value: PrintLogSearchType.userId,
                           child: Text('사용자ID'),
                         ),
-                        DropdownMenuItem(
-                          value: PrintLogSearchType.customerName,
-                          child: Text('거래처'),
-                        ),
+                        if (_isAdministrator)
+                          const DropdownMenuItem(
+                            value: PrintLogSearchType.customerName,
+                            child: Text('거래처'),
+                          ),
                       ],
                       onChanged: _querying ? null : _changeSearchType,
                     ),

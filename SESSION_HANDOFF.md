@@ -1,5 +1,14 @@
 # SESSION HANDOFF
 
+## 완료: 일반 거래처의 타업체 발행내역 조회 차단 (1.8.31)
+- 제출 `메뉴_타업체 발행내역 조회 가능 현상.log` 버전1.8.22 확인. customerName 검색 시 전달된 customerId를 DAO가 의도적으로 생략하여 타거래처 조회 가능. 첨부의 자체 누계와 타거래처 상세 혼재 확인.
+- 읽기전용 security-review에서 HIGH/10 확인, 사용자 Fix all issues 승인. CLIENT/MANAGER의 거래처 검색 옵션 제거, 강제 선택은 진단로그로 거절, 남아있는 관리자 검색 상태는 조회 전 오류 안내. 품명/사용자ID 조회 및 누계는 초기 로그인 거래처 기준으로 제한. DAO는 지정된 customerId를 거래처명 검색에서도 유지.
+- isAdministratorGrade 재사용 완료. SQL history 및 인접tests 확인, SQLServer2017/호환성100 유지. 수정 전 DAO+CLIENT/MANAGER 옵션 회귀3건 실패 확인 후 수정. 관리자 거래처명 조회는 호출부에서 명시적 null 범위로 기존 동작 유지, 누계는 선택범위 유지.
+- 최종 focused print_log/print_history_dialog/print_history_index/admin_connect_session 4파일29/29 통과. 두 일반등급의 품명/사용자ID 현재거래처 제한, 두 관리자등급의 거래처명 조회 유지, 남아있는 관리자 검색/거래처 상태 차단 및 58,003행 성능 계약 포함.
+- 변경 Dart4파일 analyze --no-fatal-infos exit0, 오류/경고 없음. 기존 material import deprecated info2건은 HEAD 동일import 확인. IDE 변경파일 diagnostics 오류없음, diff 공백검사 통과. 1.8.30→1.8.31 PATCH(접근제어 버그수정), README 갱신. 관련7파일만 커밋 예정.
+- 다음 사용자 확인: 일반계정의 검색 종류는 품명/사용자ID만 표시되며 다른 거래처명/사용자ID를 입력해도 본인 거래처 밖의 상세가 나오지 않는지 확인. 관리자 거래처명 검색과 전체 보기 유지 확인. 운영DB를 통한 실제 계정 재현은 미검증.
+- 운영DB/앱/프린터 미실행. 사용자 app.dart/lock4개 보존·제외, 인증정보는 문서/코드에 기록하지 않음.
+
 ## 완료: 발행내역 대량 조회와 공통 시트 스크롤 렉 (1.8.30)
 - 제출 `메뉴_시트 스크롤 렉 현상.log` 버전1.8.22, 상세57,905건168,816ms/ODBC응답168,643ms, 합계1,959ms, 최종표57,948행170,829ms 확인.
 - 공통 FortuneTable body는 lazy ListView지만 row-number gutter는 매 스크롤 전체행 List.generate/Column 재생성. 수정 전 안전한2,000행 fixture에서 행번호2,000개로 bounded(<30) 회귀 실패 확인. 화면에 필요한 행번호만 생성하도록 수정,58,000행의 시작/소수offset/맨끝에서도30개미만 및 기존 텍스트 inset/정렬 보존 검증 통과.

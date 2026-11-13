@@ -306,6 +306,200 @@ void main() {
     );
   }
 
+  for (final grade in [UserGrade.CLIENT_USER, UserGrade.MANAGER_USER]) {
+    testWidgets('non-admin $grade cannot select customer-name search', (
+      tester,
+    ) async {
+      var queries = 0;
+      int? queriedCustomerId;
+      PrintLogSearchType? queriedSearchType;
+      String? queriedSearchText;
+      String? summaryCustomer;
+      await pumpContent(
+        tester,
+        grade: grade,
+        query: ({
+          required startDate,
+          required endDate,
+          required searchType,
+          required searchText,
+          customerId,
+        }) async {
+          queries++;
+          queriedCustomerId = customerId;
+          queriedSearchType = searchType;
+          queriedSearchText = searchText;
+          return const <PrintLog>[];
+        },
+        querySummary: ({
+          required startDate,
+          required endDate,
+          customerName,
+        }) async {
+          summaryCustomer = customerName;
+          return const <PrintLogSummary>[];
+        },
+      );
+      final search = tester.widget<ModelessDropdownFormField<PrintLogSearchType>>(
+        find.byType(ModelessDropdownFormField<PrintLogSearchType>),
+      );
+      expect(search.items.map((item) => item.value),
+          [PrintLogSearchType.itemName, PrintLogSearchType.userId]);
+      search.onChanged!(PrintLogSearchType.customerName);
+      await tester.pump();
+      final updated = tester.widget<ModelessDropdownFormField<PrintLogSearchType>>(
+        find.byType(ModelessDropdownFormField<PrintLogSearchType>),
+      );
+      expect(updated.initialValue, PrintLogSearchType.itemName);
+      expect(queries, 0);
+      await tester.enterText(find.byType(TextField), '다른 거래처');
+      await tester.tap(find.text('조회'));
+      await tester.pumpAndSettle();
+      expect(queries, 1);
+      expect(queriedCustomerId, initialCustomer.customerId);
+      expect(queriedSearchType, PrintLogSearchType.itemName);
+      expect(queriedSearchText, '다른 거래처');
+      expect(summaryCustomer, initialCustomer.customerName);
+      updated.onChanged!(PrintLogSearchType.userId);
+      await tester.pump();
+      await tester.enterText(find.byType(TextField), 'user01');
+      await tester.tap(find.text('조회'));
+      await tester.pumpAndSettle();
+      expect(queries, 2);
+      expect(queriedCustomerId, initialCustomer.customerId);
+      expect(queriedSearchType, PrintLogSearchType.userId);
+      expect(queriedSearchText, 'user01');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final grade in [
+    UserGrade.SYSTEM_ADMIN_USER,
+    UserGrade.COOP_ADMIN_USER,
+  ]) {
+    testWidgets('administrator $grade keeps authorized customer-name search', (
+      tester,
+    ) async {
+      var queries = 0;
+      int? queriedCustomerId = 99;
+      PrintLogSearchType? queriedSearchType;
+      String? queriedSearchText;
+      await pumpContent(
+        tester,
+        grade: grade,
+        query: ({
+          required startDate,
+          required endDate,
+          required searchType,
+          required searchText,
+          customerId,
+        }) async {
+          queries++;
+          queriedCustomerId = customerId;
+          queriedSearchType = searchType;
+          queriedSearchText = searchText;
+          return const <PrintLog>[];
+        },
+        querySummary: ({
+          required startDate,
+          required endDate,
+          customerName,
+        }) async => const <PrintLogSummary>[],
+      );
+      await tester.tap(find.byType(ModelessDropdownFormField<PrintLogSearchType>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('거래처').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '다른 거래처');
+      await tester.tap(find.text('조회'));
+      await tester.pumpAndSettle();
+      expect(queries, 1);
+      expect(queriedCustomerId, isNull);
+      expect(queriedSearchType, PrintLogSearchType.customerName);
+      expect(queriedSearchText, '다른 거래처');
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('non-admin rejects stale administrator search and customer scope', (
+    tester,
+  ) async {
+    var queries = 0;
+    int? queriedCustomerId;
+    final summaryCustomers = <String?>[];
+    var indexChecks = 0;
+    Future<List<PrintLog>> query({
+      required String startDate,
+      required String endDate,
+      required PrintLogSearchType searchType,
+      required String searchText,
+      int? customerId,
+    }) async {
+      queries++;
+      queriedCustomerId = customerId;
+      return const [];
+    }
+    Future<List<PrintLogSummary>> querySummary({
+      required String startDate,
+      required String endDate,
+      String? customerName,
+    }) async {
+      summaryCustomers.add(customerName);
+      return const [];
+    }
+    Future<void> ensureQueryIndex({VoidCallback? onCreating}) async {
+      indexChecks++;
+    }
+
+    await pumpContent(
+      tester,
+      grade: UserGrade.SYSTEM_ADMIN_USER,
+      query: query,
+      querySummary: querySummary,
+      ensureQueryIndex: ensureQueryIndex,
+    );
+    final customers = tester.widget<ModelessDropdownFormField<Customer>>(
+      find.byType(ModelessDropdownFormField<Customer>),
+    );
+    customers.onChanged!(const Customer(
+      customerId: 99,
+      cooperatorId: 'coop1',
+      customerName: '다른 거래처',
+    ));
+    final search = tester.widget<ModelessDropdownFormField<PrintLogSearchType>>(
+      find.byType(ModelessDropdownFormField<PrintLogSearchType>),
+    );
+    search.onChanged!(PrintLogSearchType.customerName);
+    await tester.pump();
+    await pumpContent(
+      tester,
+      grade: UserGrade.CLIENT_USER,
+      query: query,
+      querySummary: querySummary,
+      ensureQueryIndex: ensureQueryIndex,
+    );
+    await tester.tap(find.text('조회'));
+    await tester.pumpAndSettle();
+    expect(queries, 0);
+    expect(indexChecks, 0);
+    expect(summaryCustomers, isEmpty);
+    expect(find.textContaining('현재 계정에서는 거래처 검색을 사용할 수 없습니다.'), findsOneWidget);
+    await tester.tap(find.text('확인'));
+    await tester.pumpAndSettle();
+
+    final current = tester.widget<ModelessDropdownFormField<PrintLogSearchType>>(
+      find.byType(ModelessDropdownFormField<PrintLogSearchType>),
+    );
+    current.onChanged!(PrintLogSearchType.itemName);
+    await tester.pump();
+    await tester.tap(find.text('조회'));
+    await tester.pumpAndSettle();
+    expect(queries, 1);
+    expect(queriedCustomerId, initialCustomer.customerId);
+    expect(summaryCustomers, [initialCustomer.customerName]);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('client hides selectors and Enter queries current customer', (
     tester,
   ) async {

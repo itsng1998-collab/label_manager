@@ -204,7 +204,7 @@ class PrintLogDAO extends DAO {
     };
     if (condition.isNotEmpty) params['searchText'] = searchText;
     final customerCondition =
-        customerId == null || searchType == PrintLogSearchType.customerName
+        customerId == null
         ? ''
         : 'AND RICH_CUSTOMER_ID=@customerId';
     if (customerCondition.isNotEmpty) params['customerId'] = customerId;

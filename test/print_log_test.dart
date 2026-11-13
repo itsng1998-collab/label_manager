@@ -76,8 +76,18 @@ void main() {
       customerId: 10,
     );
     expect(customer.sql, contains('RICH_CUSTOMER_NAME=@searchText'));
-    expect(customer.sql, isNot(contains('RICH_CUSTOMER_ID=@customerId')));
-    expect(customer.params, isNot(contains('customerId')));
+    expect(customer.sql, contains('RICH_CUSTOMER_ID=@customerId'));
+    expect(customer.params['customerId'], 10);
+
+    final administratorCustomer = PrintLogDAO.buildSelectQuery(
+      startDate: '20250101',
+      endDate: '20250131',
+      searchType: PrintLogSearchType.customerName,
+      searchText: '다른 거래처',
+    );
+    expect(administratorCustomer.sql, contains('RICH_CUSTOMER_NAME=@searchText'));
+    expect(administratorCustomer.sql,
+        isNot(contains('RICH_CUSTOMER_ID=@customerId')));
 
     final all = PrintLogDAO.buildSelectQuery(
       startDate: '20250101',
