@@ -7,7 +7,7 @@
 - StartupDialog.show가 표시한 route의 isCurrent만 확인하여 로그인 자체를 차단에서 제외. 로그인 위의 다른 modal은 계속 차단하며 닫힘/재열기의 route 상태도 검증.
 - 수정 후 focused 회귀 1/1 및 startup_dialog/lifecycle/exit_logout_log/startup_login_service 4파일 29/29 통과. 명령: `C:\Flutter\bin\flutter.bat test --no-pub test\startup_dialog_test.dart test\lifecycle_test.dart test\exit_logout_log_test.dart test\startup_login_service_test.dart`.
 - 변경 Dart3파일 analyzer 오류/경고 없음. 현재 SDK에서 기존 material.dart import의 deprecated info3건 때문에 기본 analyze exit1; HEAD 동일 import 확인 후 --no-fatal-infos 재검증 exit0. IDE 변경파일/pubspec diagnostics 오류없음 및 diff 공백검사 통과.
-- pubspec 1.8.27→1.8.28 PATCH(기존 로그인 상태의 종료 차단 버그 수정), README 갱신. 관련6파일 분리 커밋 예정, push 없음.
+- pubspec 1.8.27→1.8.28 PATCH(기존 로그인 상태의 종료 차단 버그 수정), README 갱신. **관련6파일 분리 커밋 완료: `153f5b40`**, push 없음. 이 해시 기록은 후속 문서 전용 커밋으로 버전 재증가 없음.
 - DTD 발견·연결 확인, 실행 중 앱 없음. 앱/운영 DB/실제 인쇄 미실행. 다음 사용자 확인: 새 버전에서 로그인 창이 열린 상태로 전체 창 X를 눌러 앱 종료 확인.
 - 범위 밖 사용자 변경: lib/core/app.dart 및 루트/third_party의 pubspec.lock 4개 보존·커밋 제외. 운영 DB/앱/프린터 미실행.
 
