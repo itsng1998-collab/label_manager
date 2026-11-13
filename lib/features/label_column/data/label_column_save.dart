@@ -155,6 +155,10 @@ SELECT
     'dateRange': 'RICH_DATERANGE',
   };
 
+  static const Set<String> _gs1ChangedKeys = {
+    'type', 'gs1ai', 'formatOption', 'useGs1', 'contains', 'showGs1',
+  };
+
   static const String _xmlProjection = '''
 DECLARE @CommandDocument XML = CONVERT(XML, @commandXml);
 DECLARE @LabelSizeId INT = @CommandDocument.value('(/command/@labelSizeId)[1]', 'INT');
@@ -574,9 +578,12 @@ IF (SELECT COUNT(*) FROM @InsertedRows) <> @RowCount
 ''';
   }
 
-  static String get _mainUpdates {
+  static String _mainUpdates(Set<String> changedKeys) {
     final buffer = StringBuffer();
     for (final entry in _columnByChangedKey.entries) {
+      if (!changedKeys.contains(entry.key)) {
+        continue;
+      }
       buffer.writeln('''
 UPDATE C SET ${entry.value}=U.${entry.value}
 FROM BM_RICH_COLUMN C JOIN @UpdatedColumns U ON U.RICH_COLUMN_ID=C.RICH_COLUMN_ID
@@ -812,6 +819,10 @@ SELECT DRAFT_KEY, COLUMN_ID FROM @InsertedRows ORDER BY DRAFT_KEY;
     _logGs1SaveCommand(command, 'buildRequested');
     _validateCommand(command);
     _logGs1SaveCommand(command, 'validated');
+    final changedKeys = command.changedKeysByColumnId.values
+        .expand((keys) => keys)
+        .toSet();
+    final hasNewColumns = command.newColumns.isNotEmpty;
     final sql = StringBuffer('SET NOCOUNT ON;\n')
       ..write(_xmlProjection)
       ..write(
@@ -820,12 +831,16 @@ SELECT DRAFT_KEY, COLUMN_ID FROM @InsertedRows ORDER BY DRAFT_KEY;
         ),
       )
       ..write(_insertSql(capabilities.hasMainMissingKeywordCheck))
-      ..write(_mainUpdates)
-      ..write(_optionalMainCheckUpdate(capabilities.hasMainMissingKeywordCheck))
+      ..write(_mainUpdates(changedKeys))
+      ..write(_optionalMainCheckUpdate(
+        capabilities.hasMainMissingKeywordCheck && changedKeys.contains('check'),
+      ))
       ..write(_checkAndMinSql)
-      ..write(_contentInsert(capabilities.hasContentEditable))
-      ..write(_updateContent(capabilities.hasUpdateContent))
-      ..write(_gs1Sql)
+      ..write(hasNewColumns ? _contentInsert(capabilities.hasContentEditable) : '')
+      ..write(_updateContent(hasNewColumns && capabilities.hasUpdateContent))
+      ..write(
+        hasNewColumns || changedKeys.any(_gs1ChangedKeys.contains) ? _gs1Sql : '',
+      )
       ..write(
         _deleteOptionalSql(
           updateContent: capabilities.hasUpdateContent,
@@ -1121,10 +1136,7 @@ SELECT DRAFT_KEY, COLUMN_ID FROM @InsertedRows ORDER BY DRAFT_KEY;
         draft.column.columnId: draft.column,
     };
     for (final entry in command.changedKeysByColumnId.entries) {
-      if (!entry.value.any(
-        const {'type', 'gs1ai', 'formatOption', 'useGs1', 'contains', 'showGs1'}
-            .contains,
-      )) {
+      if (!entry.value.any(_gs1ChangedKeys.contains)) {
         continue;
       }
       final column = updatedById[entry.key];

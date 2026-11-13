@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:label_manager/features/label_column/application/label_column_save_service.dart';
 import 'package:label_manager/features/label_column/domain/label_column_candidates.dart';
@@ -312,6 +315,80 @@ void main() {
       );
     });
 
+    test('bulk deletion omits unchanged field and empty insertion work', () {
+      final originals = {
+        for (var id = 1; id <= 17; id++)
+          id: LabelColumnDraft.fromColumn(_column(id, 'N$id', order: id)),
+      };
+      final command = LabelColumnSaveCommand(
+        labelSizeId: 10,
+        originalColumnsById: originals,
+        newColumns: const [],
+        updatedColumns: const [],
+        changedKeysByColumnId: const {},
+        deletedColumnIds: originals.keys.toSet(),
+        orderedKeys: const [],
+      );
+      final statement = LabelColumnSaveDao.buildSaveStatement(
+        command,
+        const LabelColumnSchemaCapabilities(
+          hasCoreSchema: true,
+          hasMainMissingKeywordCheck: true,
+          hasContentEditable: true,
+          hasUpdateContent: true,
+          hasStatusData: true,
+        ),
+      );
+
+      expect(RegExp(r'UPDATE C SET \w+=U\.').allMatches(statement.sql), isEmpty);
+      expect(statement.sql, isNot(contains('CROSS JOIN BM_RICH_ITEM')));
+      expect(statement.sql, isNot(contains('CROSS JOIN BM_UPDATE_ITEM')));
+      expect(statement.sql, isNot(contains('DECLARE @TouchedColumns')));
+      expect(statement.sql, contains('WITH (UPDLOCK, HOLDLOCK)'));
+      expect(statement.sql, contains('Label columns changed after editing started.'));
+      expect(statement.sql, contains('Deleted column count mismatch.'));
+      expect(statement.sql, contains('Final column order count mismatch.'));
+      expect(statement.sql, contains('SELECT DRAFT_KEY, COLUMN_ID FROM @InsertedRows'));
+      expect(statement.sql, contains('DELETE U FROM BM_UPDATE_COL_CONTENT'));
+      expect(statement.sql, contains('UPDATE S SET RICH_COLID_CHANGE_DELETE_DATE'));
+      expect(statement.sql, contains('DELETE G FROM BM_GS1_CONTAIN_COLUMN'));
+      expect(statement.sql, contains("SELECT 0, @LabelSizeId, 'ELEMENT'"));
+      expect(statement.returnsRows, isTrue);
+    });
+
+    test('partial bulk deletion updates only changed order fields', () {
+      final originals = {
+        for (var id = 1; id <= 17; id++)
+          id: LabelColumnDraft.fromColumn(_column(id, 'N$id', order: id)),
+      };
+      final command = LabelColumnSaveCommand(
+        labelSizeId: 10,
+        originalColumnsById: originals,
+        newColumns: const [],
+        updatedColumns: [
+          for (var id = 13; id <= 17; id++)
+            originals[id]!.copyWith(
+              column: originals[id]!.column.copyWith(order: id - 12),
+            ),
+        ],
+        changedKeysByColumnId: {
+          for (var id = 13; id <= 17; id++) id: const {'order'},
+        },
+        deletedColumnIds: {for (var id = 1; id <= 12; id++) id},
+        orderedKeys: [for (var id = 13; id <= 17; id++) 'column:$id'],
+      );
+      final statement = LabelColumnSaveDao.buildSaveStatement(command, _none);
+
+      expect(RegExp(r'UPDATE C SET \w+=U\.').allMatches(statement.sql), hasLength(1));
+      expect(statement.sql, contains('UPDATE C SET RICH_COLUMN_ORDER=U.RICH_COLUMN_ORDER'));
+      expect(statement.sql, isNot(contains('CROSS JOIN BM_RICH_ITEM')));
+      expect(statement.sql, isNot(contains('DECLARE @TouchedColumns')));
+      expect(statement.sql, contains('Updated column count mismatch.'));
+      expect(statement.sql, contains('Deleted column count mismatch.'));
+      expect(statement.sql, contains('Final column order count mismatch.'));
+      expect(statement.sql, contains('MERGE BM_RICH_COL_MIN'));
+    });
+
     test('GS1 barcode use and contain changes build save statement', () {
       final original = LabelColumnDraft.fromColumn(
         _column(140793, 'GS1BARCODE').copyWith(
@@ -459,7 +536,51 @@ void main() {
       }
     });
 
+    test('logs save and reload separately while each phase is pending', () async {
+      final logs = <String>[];
+      final previousDebugPrint = debugPrint;
+      debugPrint = (message, {wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      addTearDown(() => debugPrint = previousDebugPrint);
+      final saveGate = Completer<void>();
+      final reloadEntered = Completer<void>();
+      final reloadGate = Completer<bool>();
+      final command = LabelColumnDialogSaveCommand(
+        labelSizeId: 10,
+        customerId: 7,
+        labelColumns: _command(),
+        customerColumns: null,
+      );
+
+      final pending = executeLabelColumnSaveAndReload(
+        command,
+        save: (_) => saveGate.future,
+        reload: () {
+          reloadEntered.complete();
+          return reloadGate.future;
+        },
+      );
+      expect(logs, hasLength(1));
+      expect(logs.single, contains('event=saveStarted newCount=1 updatedCount=1 deletedCount=1'));
+      saveGate.complete();
+      await reloadEntered.future;
+      expect(logs, hasLength(3));
+      expect(logs[1], matches(r'event=saveFinished elapsedMs=\d+ success=true'));
+      expect(logs[2], contains('event=reloadStarted'));
+      reloadGate.complete(true);
+      await pending;
+      expect(logs, hasLength(4));
+      expect(logs.last, matches(r'event=reloadFinished elapsedMs=\d+ success=true'));
+    });
+
     test('converts unknown commit outcome and skips reload', () async {
+      final logs = <String>[];
+      final previousDebugPrint = debugPrint;
+      debugPrint = (message, {wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      addTearDown(() => debugPrint = previousDebugPrint);
       var reloaded = false;
       final command = LabelColumnDialogSaveCommand(
         labelSizeId: 10,
@@ -486,9 +607,17 @@ void main() {
         ),
       );
       expect(reloaded, isFalse);
+      expect(logs, hasLength(2));
+      expect(logs.last, matches(r'event=saveFinished elapsedMs=\d+ success=false'));
     });
 
     test('converts reload failure after a successful save', () async {
+      final logs = <String>[];
+      final previousDebugPrint = debugPrint;
+      debugPrint = (message, {wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      addTearDown(() => debugPrint = previousDebugPrint);
       var saved = false;
       final command = LabelColumnDialogSaveCommand(
         labelSizeId: 10,
@@ -512,6 +641,9 @@ void main() {
         ),
       );
       expect(saved, isTrue);
+      expect(logs, hasLength(4));
+      expect(logs[1], matches(r'event=saveFinished elapsedMs=\d+ success=true'));
+      expect(logs.last, matches(r'event=reloadFinished elapsedMs=\d+ success=false'));
     });
 
     test('reloads only columns while preserving common label draft', () async {
