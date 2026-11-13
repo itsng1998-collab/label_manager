@@ -13,6 +13,7 @@ import 'package:label_manager/features/login/presentation/startup_dialog.dart';
 import 'package:label_manager/features/market/domain/market.dart';
 import 'package:label_manager/features/update_notice/domain/notice.dart';
 import 'package:label_manager/features/update_notice/data/notice_dao.dart';
+import 'package:label_manager/home_page.dart';
 import 'package:label_manager/widgets/notice_display.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -21,6 +22,66 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues(<String, Object>{});
+  });
+
+  testWidgets('login modal permits application exit but nested settings block it',
+      (tester) async {
+    late BuildContext hostContext;
+    await tester.pumpWidget(MaterialApp(
+      home: Builder(builder: (context) {
+        hostContext = context;
+        return const Scaffold(body: SizedBox());
+      }),
+    ));
+    expect(homePageHasBlockingModal(hostContext), isFalse);
+
+    final login = StartupDialog.show(
+      hostContext,
+      onLogin: () {},
+      forceNoticeClosed: true,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(StartupDialog), findsOneWidget);
+    expect(homePageHasBlockingModal(hostContext), isFalse);
+
+    final settings = showDialog<void>(
+      context: hostContext,
+      builder: (_) => const AlertDialog(title: Text('설정')),
+    );
+    await tester.pumpAndSettle();
+    expect(homePageHasBlockingModal(hostContext), isTrue);
+
+    Navigator.of(hostContext, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+    await settings;
+    expect(homePageHasBlockingModal(hostContext), isFalse);
+
+    Navigator.of(hostContext, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+    await login;
+    expect(homePageHasBlockingModal(hostContext), isFalse);
+
+    final ordinarySettings = showDialog<void>(
+      context: hostContext,
+      builder: (_) => const AlertDialog(title: Text('설정')),
+    );
+    await tester.pumpAndSettle();
+    expect(homePageHasBlockingModal(hostContext), isTrue);
+    Navigator.of(hostContext, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+    await ordinarySettings;
+
+    final reopenedLogin = StartupDialog.show(
+      hostContext,
+      onLogin: () {},
+      forceNoticeClosed: true,
+    );
+    await tester.pumpAndSettle();
+    expect(homePageHasBlockingModal(hostContext), isFalse);
+    Navigator.of(hostContext, rootNavigator: true).pop();
+    await tester.pumpAndSettle();
+    await reopenedLogin;
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('new user without notice can log in with leading-zero password', (

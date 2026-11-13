@@ -43,6 +43,10 @@ import 'home_page_manager.dart';
 import 'utils/log_context.dart';
 import 'widgets/app_menu_bar.dart';
 
+@visibleForTesting
+bool homePageHasBlockingModal(BuildContext context) =>
+    ModalRoute.of(context)?.isCurrent == false && !StartupDialog.isCurrent;
+
 // 사용자 로그인 및 앱 시작: 기본 프린터 설정 + 사용자 정보 입력
 class HomePage extends StatefulWidget {
   final bool fromLogout; // 사용자 로그아웃으로 진입했는지 여부
@@ -225,7 +229,7 @@ class _HomePageState extends State<HomePage> {
     }
     if (!mounted) return false;
     ownerSnapshots.addAll([
-      if (ModalRoute.of(context)?.isCurrent == false)
+      if (homePageHasBlockingModal(context))
         const LifecycleExitSnapshot(
           blockingReason: '열려 있는 설정창을 먼저 닫아주세요.',
         ),

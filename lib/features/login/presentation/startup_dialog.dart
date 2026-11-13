@@ -39,6 +39,9 @@ class StartupDialog extends StatefulWidget {
   final StartupLoginService? loginService;
   final UserAccessService? userAccessService;
   static Future<void>? _showFuture;
+  static ModalRoute<void>? _showRoute;
+
+  static bool get isCurrent => _showRoute?.isCurrent == true;
 
   static Future<void> show(
     BuildContext context, {
@@ -54,11 +57,14 @@ class StartupDialog extends StatefulWidget {
       context: context,
       barrierDismissible: false,
       traversalEdgeBehavior: TraversalEdgeBehavior.closedLoop,
-      builder: (_) => StartupDialog(
-        onLogin: onLogin,
-        serverName: serverName,
-        forceNoticeClosed: forceNoticeClosed,
-      ),
+      builder: (dialogContext) {
+        _showRoute = ModalRoute.of<void>(dialogContext);
+        return StartupDialog(
+          onLogin: onLogin,
+          serverName: serverName,
+          forceNoticeClosed: forceNoticeClosed,
+        );
+      },
     );
     _showFuture = future;
     try {
@@ -66,6 +72,7 @@ class StartupDialog extends StatefulWidget {
     } finally {
       if (identical(_showFuture, future)) {
         _showFuture = null;
+        _showRoute = null;
       }
     }
   }
