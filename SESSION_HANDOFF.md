@@ -5,7 +5,7 @@
 - 조건 변경 콜백의 결과 초기화만 제거하여 기존 결과·누계·선택 미리보기 유지. 재조회는 기존 실행/결과 갱신 시점 유지. 로그인 이력과 검색치환의 브랜드/라벨사이즈 조건은 이미 결과 유지하므로 구현 변경 없음.
 - 수정 전 결과 유지 회귀3건 모두 빈rows로 실패, 수정 후 조건유지 focused4건 통과. 최종 print_history_dialog/content_save_history_dialog/common_label_history_dialog/search_and_replace_dialog 4파일26/26 통과. 거래처/협력업체/검색종류/양쪽 날짜 변경 시 결과 동일성, 누계·선택 미리보기 유지, 조회 횟수 증가 없음, 새 조건·빈 결과 갱신 및 브랜드/라벨사이즈 검색 계약 확인. 기존 권한 제한·58,003행 성능·상세보기·오류 안내 회귀 포함.
 - 1.8.31→1.8.32 PATCH(국소 결과 유지 버그수정), README 검색 조건/기존 결과 의미 설명 추가.
-- 변경 Dart7파일 analyze --no-fatal-infos exit0, 오류/경고 없음. 기존 material import deprecated info7건은 HEAD 동일import 확인. IDE 변경파일 diagnostics 오류없음, diff 공백검사 통과. 관련10파일만 커밋 예정.
+- 변경 Dart7파일 analyze --no-fatal-infos exit0, 오류/경고 없음. 기존 material import deprecated info7건은 HEAD 동일import 확인. IDE 변경파일 diagnostics 오류없음, diff 공백검사 통과. **관련10파일 분리 커밋 완료: `15982112`**, push 없음. 이 해시 기록은 후속 문서 전용 커밋으로 버전 재증가 없음.
 - 다음 사용자 확인: 1.8.32에서 조회 후 거래처/기간/검색종류를 변경해도 기존 행·누계가 남는지, 조회를 누르면 변경조건으로 갱신되는지 확인. 공용라벨 변경이력의 선택 미리보기 유지도 확인. 실제 운영계정/DB 재현은 미검증.
 - 기존 접근제어/대량행/상세보기/조회실패 처리 보존. SQL/운영DB/앱/실물인쇄 변경 없음, 사용자 app.dart/lock4개 보존·제외.
 
