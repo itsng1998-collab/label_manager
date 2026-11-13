@@ -1,5 +1,18 @@
 # SESSION HANDOFF
 
+## 완료: 숫자가 아닌 매수 품목의 출력 이동/체크 실패 (1.8.29)
+- 제출 `메뉴_검색 및 치환 체크후 발행으로 이동시 이동불가 현상.log` 버전1.8.22 확인. searchReplaceNavigation moveFailed의 실제 값 a, 발행매수 FormatException으로 이동 중단.
+- 검색치환 출력 이동과 품목 발행 체크 모두 _syncLabelPrintRows→resolveLabelPrintCopies 사용. 비정수 매수는 0장으로 목록에 유지하고 0장 품목은 실제 발행 unit에서 제외. 기존 manual 매수 편집/원본 DB값/목록 순서 유지.
+- 레거시 LabelPrintModel.cpp의 매수 atoi(a)=0 및 전체0장 차단 확인. 메뉴얼v2는 품목별 발행매수 고정 설정만 설명, 비정수 상세정책 없음. 사용자 요청에 맞게 완전한 정수가 아닌 값은 0 처리(숫자 접두부 부분 파싱은 도입하지 않음).
+- checked list/0장 제외/원본 불변/세션 편집 보존 및 committed 매수 재동기화 회귀 2건 모두 수정 전 FormatException으로 실패 확인. 최초 fixture const map 컴파일 오류는 테스트에서 수정 후 실제 실패 재확인.
+- 공통 매수 해석에서 비정수→0 처리 및 명시적 nonIntegerNormalized 진단 추가. committed 매수 재동기화에도 같은 해석 사용, 기존 음수 검사 유지. 공통 helper를 쓰는 저울 목록도 같은 해석 적용. 원본 DB값/자동증가 계산/RAW 전송은 변경하지 않음.
+- 수정 후 focused3/3 통과: 실제 LabelPrintPage에서 0장 두 행 유지/표시, 양수만 unit 생성, 전체0장 unit 없음, 원본 불변, 직접 수정 매수 보존, 비정수/빈값/숫자접두부 정책, committed 재동기화 확인.
+- 최종 pipeline/session/auto_increment/persistence/scale_output/search_and_replace_dialog 6파일 **78/78 통과**. 명령: `C:\Flutter\bin\flutter.bat test --no-pub test\label_print_pipeline_test.dart test\label_print_session_test.dart test\label_print_auto_increment_test.dart test\label_print_persistence_test.dart test\scale_output_test.dart test\search_and_replace_dialog_test.dart`. 로그 tmp/test_zero_print_count_1.8.29.log(Git 제외).
+- 변경 Dart2파일 analyzer --no-fatal-infos exit0, 오류/경고 없음. UI회귀가 사용하는 기존 Flutter material import 패턴에 대해 현재 SDK의 deprecated info1건 존재(이번 import 추가), 저장소 전체 UI import 전환은 범위 밖. IDE 변경파일/pubspec diagnostics 오류없음 및 diff 공백검사 통과.
+- pubspec 1.8.28→1.8.29 PATCH(기존 목록 이동/체크의 비정수 매수 예외 수정), README 갱신.
+- 사용자 기존 app.dart 및 lock4개 보존·제외. 운영 DB/앱/프린터 미실행.
+- DTD 기존 연결의 실행 앱 없음. 다음 사용자 확인: 새1.8.29에서 제출 순서의 TEST1 출력 이동 및 품목 발행 체크→목록에 0장 추가→다른 양수 품목과 함께 발행할 때 0장 품목 제외 확인. 관련5파일 분리 커밋 예정, push 없음.
+
 ## 완료: 로그인 창이 열린 상태에서 전체 창 닫기 (1.8.28)
 - 원인: HomePage._guardExit가 Home route 위의 모든 modal을 설정창으로 판단하여 StartupDialog도 종료 차단.
 - 로그인 창 자체만 차단에서 제외. 로그인 위의 다른 modal, participant 작업 중 차단, 미저장 확인, 기존 로그아웃/DB 정리는 유지.

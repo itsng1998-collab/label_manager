@@ -1,3 +1,4 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/item/domain/additional_item.dart';
@@ -7,12 +8,150 @@ import 'package:label_manager/features/item/domain/item_of_market.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_print/domain/label_print.dart';
+import 'package:label_manager/features/label_print/presentation/label_print_page.dart';
 import 'package:label_manager/features/label_print/data/label_print_persistence.dart';
 import 'package:label_manager/features/label_size/domain/label_size.dart';
 import 'package:label_manager/printing/label_print_dispatcher.dart';
 import 'package:label_manager/features/label_print/application/label_print_pipeline.dart';
 
 void main() {
+  testWidgets('non-numeric print-count values stay in checked list as zero copies',
+      (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final column = _column(1, autoIncSave: false, autoIncUpdate: false).copyWith(
+      columnType: const TColumnType(
+        code: TColumnType.TYPE_PRINTCOUNT,
+        name: '매수',
+        order: 1,
+      ),
+    );
+    final baseline = [_row(10, 9), _row(20, 9), _row(30, 9)];
+    final contents = TColumnContentScopedView({
+      for (final entry in {10: 'a', 20: '0', 30: ' 2 '}.entries)
+        ColumnItemKey(columnId: 1, itemId: entry.key): TColumnContent(
+          colContentId: entry.key,
+          columnId: 1,
+          itemId: entry.key,
+          editable: true,
+          dataString: entry.value,
+        ),
+    });
+    final controller = LabelPrintSessionController();
+    addTearDown(controller.dispose);
+    void sync(Set<int> checkedIds) => controller.syncCheckedItems(
+      baselineItems: baseline.map((row) => row.item).toList(),
+      checkedItemIds: checkedIds,
+      createRow: (item) => baseline
+          .firstWhere((row) => row.itemId == item.item.itemId)
+          .copyWith(
+            copies: resolveLabelPrintCopies(
+              item: item,
+              columns: [column],
+              columnContents: contents,
+            ),
+          ),
+    );
+
+    sync({10, 20, 30});
+    expect(controller.rows.map((row) => (row.itemId, row.copies)),
+        [(10, 0), (20, 0), (30, 2)]);
+    expect(controller.selectedItemId, 10);
+    expect(controller.totalCopies, 2);
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: LabelPrintPage(
+          controller: controller,
+          previewBuilder: (_, _) => const SizedBox(),
+          onPrinterSettings: () {},
+          onIssue: () {},
+          onCancelIssue: () {},
+          busy: false,
+        ),
+      ),
+    ));
+    expect(find.text('품목 10'), findsOneWidget);
+    expect(find.text('품목 20'), findsOneWidget);
+    expect(find.text('품목 30'), findsOneWidget);
+    expect(find.text('0'), findsNWidgets(2));
+    final units = expandLabelPrintUnits(
+      controller.rows,
+      referenceAt: _referenceAt,
+    );
+    expect(units.map((unit) => (unit.row.itemId, unit.rowIndex, unit.copyIndex)),
+        [(30, 2, 0), (30, 2, 1)]);
+    expect(contents.value(1, 10), 'a');
+    expect(baseline.first.item.printCount, 9);
+
+    sync({10, 20});
+    await tester.pump();
+    expect(controller.rows, hasLength(2));
+    expect(find.text('품목 30'), findsNothing);
+    expect(find.text('0'), findsNWidgets(2));
+    expect(expandLabelPrintUnits(controller.rows, referenceAt: _referenceAt),
+        isEmpty);
+    controller.editCopies(10, 3);
+    sync({10, 20});
+    expect(controller.rows.first.copies, 3);
+    expect(controller.rows.first.copiesSource,
+        LabelPrintValueSource.sessionEdited);
+    expect(tester.takeException(), isNull);
+  });
+
+  test('print-count normalization does not accept numeric prefixes', () {
+    final item = _row(10, 9).item;
+    final column = _column(1, autoIncSave: false, autoIncUpdate: false).copyWith(
+      columnType: const TColumnType(
+        code: TColumnType.TYPE_PRINTCOUNT,
+        name: '매수',
+        order: 1,
+      ),
+    );
+    for (final raw in ['', '  ', 'a', '1a', '1.5', ' 0 ']) {
+      final contents = TColumnContentScopedView({
+        const ColumnItemKey(columnId: 1, itemId: 10): _content(1, raw),
+      });
+      expect(resolveLabelPrintCopies(
+        item: item,
+        columns: [column],
+        columnContents: contents,
+      ), 0, reason: 'raw=$raw');
+    }
+    expect(resolveLabelPrintCopies(
+      item: item,
+      columns: [],
+      columnContents: TColumnContentScopedView({}),
+    ), 9);
+  });
+
+  test('committed non-numeric print count becomes zero without losing edits', () {
+    final column = _column(1, autoIncSave: true, autoIncUpdate: true).copyWith(
+      columnType: const TColumnType(
+        code: TColumnType.TYPE_PRINTCOUNT,
+        name: '매수',
+        order: 1,
+      ),
+    );
+    final rows = [_row(10, 2), _row(20, 3)];
+    final controller = LabelPrintSessionController();
+    addTearDown(controller.dispose);
+    controller.syncCheckedItems(
+      baselineItems: rows.map((row) => row.item).toList(),
+      checkedItemIds: {10, 20},
+      createRow: (item) =>
+          rows.firstWhere((row) => row.itemId == item.item.itemId),
+    );
+    controller.editCopies(20, 4);
+    controller.applyCommittedAutoIncrementValues(
+      columns: [column],
+      values: {
+        const ColumnItemKey(columnId: 1, itemId: 10): 'a',
+        const ColumnItemKey(columnId: 1, itemId: 20): 'a',
+      },
+    );
+    expect(controller.rows.map((row) => row.copies), [0, 4]);
+  });
+
   test('units exclude zero copies and preserve row and copy order', () {
     final rows = [
       _row(10, 2),

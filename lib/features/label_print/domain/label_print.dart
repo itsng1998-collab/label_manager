@@ -4,6 +4,28 @@ import 'package:label_manager/features/item/domain/column_content.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/item/domain/item_of_market.dart';
 import 'package:label_manager/features/label_size/domain/label_size.dart';
+import 'package:label_manager/utils/regression_debug_log.dart';
+
+int _parseLabelPrintCopies(
+  String value, {
+  required int itemId,
+  required int columnId,
+}) {
+  if (value.isEmpty) return 0;
+  final copies = int.tryParse(value);
+  if (copies != null) return copies;
+  RegressionDebugLog.event(
+    'labelPrintCopies',
+    'nonIntegerNormalized',
+    fields: {
+      'itemId': itemId,
+      'columnId': columnId,
+      'rawValue': value,
+      'copies': 0,
+    },
+  );
+  return 0;
+}
 
 int resolveLabelPrintCopies({
   required ItemOfMarket item,
@@ -26,12 +48,11 @@ int resolveLabelPrintCopies({
   final value = columnContents
       .value(printCountColumn.columnId, item.item.itemId)
       .trim();
-  if (value.isEmpty) return 0;
-  final copies = int.tryParse(value);
-  if (copies == null) {
-    throw FormatException('발행매수는 0 이상의 정수여야 합니다.', value);
-  }
-  return copies;
+  return _parseLabelPrintCopies(
+    value,
+    itemId: item.item.itemId,
+    columnId: printCountColumn.columnId,
+  );
 }
 
 enum LabelPrintValueSource {
@@ -546,8 +567,12 @@ class LabelPrintSessionController extends ChangeNotifier {
               itemId: row.itemId,
             )]!
                 .trim();
-            final copies = raw.isEmpty ? 0 : int.tryParse(raw);
-            if (copies == null || copies < 0) {
+            final copies = _parseLabelPrintCopies(
+              raw,
+              itemId: row.itemId,
+              columnId: printCountColumn.columnId,
+            );
+            if (copies < 0) {
               throw FormatException('발행매수는 0 이상의 정수여야 합니다.', raw);
             }
             changed = true;
