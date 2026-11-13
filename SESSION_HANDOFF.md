@@ -5,7 +5,7 @@
 - 항목편집의 삭제 저장도 직전1.8.34의 columns 재조회→캐시된 공용라벨 탭 content 갱신 경로를 사용하므로 중복 구현 없이 해당 수정으로 삭제 표시가 반영되는지 검증.
 - 기존 영양성분표 실제 삽입 widget 회귀를 캐시된 TabbedView 환경으로 확장. 삽입→키워드 삭제 command→저장/재조회→사용항목16개 및 N01 제거, requiredChecks 갱신, 표 셀/미저장 상태/선택탭 유지 회귀 추가. SQL/새 production 구현 없음.
 - 영양성분 삽입/삭제/중복/실패 focused4건 통과. 최종 common_label_manage/label_column_save/label_column_edit_dialog/home_page_manager_session 4파일108/108 통과. 삭제된 등록은 라벨 undo/redo로 되살리지 않고 표 셀은 유지함도 확인.
-- 변경 test Dart1파일 analyze --no-fatal-infos exit0, 오류/경고 없음(기존 material import info1건). IDE diagnostics 오류없음, diff 공백검사 통과. 관련4파일만 커밋 예정.
+- 변경 test Dart1파일 analyze --no-fatal-infos exit0, 오류/경고 없음(기존 material import info1건). IDE diagnostics 오류없음, diff 공백검사 통과. **관련4파일 분리 커밋 완료: `1748bca8`**, push 없음. 이 해시 기록은 후속 문서 전용 커밋으로 버전 재증가 없음.
 - 1.8.34→1.8.35 PATCH(삭제 표시 회귀검증 및 직접 관련 문서 보강), README 등록삭제와 표 셀 유지 구분 추가. 운영DB/앱/실물인쇄 미실행, 사용자 app.dart/lock4개 보존·제외.
 - 다음 사용자 확인: 영양성분표 삽입 후 항목편집에서 N01 등 등록을 삭제·저장하면 사용항목 목록에서 제거되는지, 삽입 표와 미저장 라벨 내용이 유지되는지 확인. 실제 운영계정/DB 재현은 미검증.
 
