@@ -808,6 +808,52 @@ void main() {
     expect(labelSheetDecodeWorkbookSave(encoded).activeSheet.images.single.extraFields['barcodeText'], 'template');
   });
 
+  test('saved direct and relinked 2D barcodes resolve each item without changing object format', () async {
+    final previousColumns = TColumn.datas;
+    addTearDown(() => TColumn.datas = previousColumns);
+    TColumn.datas = [
+      _testColumn(7, '2DBARCODE').copyWith(
+        columnType: const TColumnType(code: TColumnType.TYPE_QR_CODE, name: '2D 바코드', order: 1),
+        barcodeType: BarcodeType.QrCode,
+        qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT,
+      ),
+    ];
+    final saved = labelSheetEncodeWorkbookSave(FortuneWorkbook(sheets: [
+      FortuneSheet(id: 'label', name: 'Label', images: const [
+        FortuneImage(id: 'direct', src: 'data:image/png;base64,OLD=',
+          left: 10, top: 20, width: 120, height: 60, extraFields: {
+            'fortuneBarcode': true, fortuneBarcodeObjectIdExtraKey: '#2DBARCODE',
+            'barcodeFormatId': 'qrCode', 'barcodeText': 'ITEM',
+          }),
+        FortuneImage(id: 'relinked', src: 'data:image/png;base64,OLD=',
+          left: 10, top: 90, width: 120, height: 60, extraFields: {
+            'fortuneBarcode': true, fortuneBarcodeObjectIdExtraKey: '#2DBARCODE',
+            'barcodeFormatId': 'code128', 'barcodeText': '1234',
+          }),
+      ]),
+    ]));
+    for (final value in ['1234567891', '5678']) {
+      final preview = debugItemOutputPreviewForTesting(
+        item: _testItemOfMarket(), labelSize: _testLabelSizeWithFormData(saved),
+        elementText: '', projectedColumnValues: {7: value},
+      ).workbook!;
+      expect(debugItemCodePreviewMessagesForTesting(preview), isEmpty);
+      final requests = <FortuneBarcodeRequest>[];
+      final rendered = await debugRenderItemOutputPreviewBarcodesForTesting(
+        preview, renderer: (request) async {
+          requests.add(request);
+          return FortuneBarcodeRenderResult(bytes: Uint8List.fromList([1, 2, 3]));
+        },
+      );
+      expect(requests.map((request) => request.text), [value, value]);
+      expect(requests.map((request) => request.formatId), ['qrCode', 'code128']);
+      expect(rendered.activeSheet.images.every((image) => image.extraFields['itemCodeError'] == null), isTrue);
+    }
+    final restored = labelSheetDecodeWorkbookSave(saved).activeSheet.images;
+    expect(restored.map((image) => image.extraFields[fortuneBarcodeObjectIdExtraKey]), ['#2DBARCODE', '#2DBARCODE']);
+    expect(restored.map((image) => image.extraFields['barcodeText']), ['ITEM', '1234']);
+  });
+
   test('matching barcode captions explain empty scan source and never reuse valid image', () async {
     final previousColumns = TColumn.datas;
     final previousContents = TColumnContent.datas;

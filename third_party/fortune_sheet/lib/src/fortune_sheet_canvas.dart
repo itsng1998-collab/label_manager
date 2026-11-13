@@ -1520,9 +1520,17 @@ class FortuneSheetController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void unregisterActiveObjectPropertyDraft(Object owner) {
+  void unregisterActiveObjectPropertyDraft(
+    Object owner, {
+    bool deferNotification = false,
+  }) {
     if (_activePropertyDraftOwner != owner) return;
-    _clearActivePropertyDraft(notify: true);
+    _clearActivePropertyDraft(notify: !deferNotification);
+    if (deferNotification) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!_disposed) notifyListeners();
+      });
+    }
   }
 
   bool finalizeActiveObjectPropertyDraft() {

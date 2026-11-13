@@ -1,5 +1,15 @@
 # SESSION HANDOFF
 
+## 완료: 2D바코드 연결 ID 적용 및 속성 종료 오류 (1.8.38)
+- 제출 로그 버전1.8.22. 저장된 workbook2개 비교: 직접삽입 #2DBARCODE/qrCode/ITEM은 유지되지만, 연결안함1234/code128 개체는 두 저장 모두 barcodeObjectId 없음. 품목 미리보기의 직접삽입 QR은 실제렌더 성공하므로 삽입 자체의 전면 실패로 단정하지 않음.
+- 일반 renderer 성공의 실제 속성 UI 연결/codec/재선택은 수정 전에도 통과. 연결ID-only가 이미지 재생성 성공에 종속되는 경로와, 제출로그의 property dispose→unregisterActiveObjectPropertyDraft→notifyListeners가 locked tree의 AnimatedBuilder에 setState하는 예외 확인.
+- renderer 실패의 연결ID-only 회귀 및 panel dispose의 locked tree 회귀2건 모두 수정전실패/수정후통과. ID-only는 기존 updateSelectedImage/wouldUpdateSelectedImage를 통해 metadata만 적용하고 draft 제거, 기존 bitmap/geometry/format 및 명시적Apply/undo·redo 유지. 다른 속성변경은 기존원자적렌더·failure/stale 경로 유지. property dispose는 draft동기제거/알림만frame이후·disposed controller 알림금지.
+- 직접삽입 EAN13/QR의 연결·타입별 입력UI·placeholder(ITEM), 앱 save archive→품목별 실제값/기존개체형식 유지 포함 focused5/5 통과. 삽입/기존 QR 데이터 resolver는 이미 정상이라 중복 production 변경 없음.
+- 최종 fortune_object_controller/fortune_barcode_dialog/label_sheet_toolbar/item_code_data_resolver의 barcode/Barcode/QR/GS1/property/draft 선택 **112/112 통과**. 변경5개Dart analyze: 신규 오류·경고 없음. canvas 기존미사용 warning10개/기존 material info5개는 Git baseline/blame/변경hunk로 확인, 기본 --no-fatal-infos exit1 후 기존경고 허용 --no-fatal-warnings 병행 exit0. unrelated 경고 제거/전체리팩터링 하지 않음. IDE도 canvas의 동일 기존미사용 진단만 남고 나머지 변경파일/pubspec 오류 없음.
+- 1.8.37→1.8.38 PATCH(국소 연결적용/종료알림 버그수정, DB/저장/API 기존호환 유지), README 연결만 변경할 때 형식·이미지 유지 설명 추가. 관련8파일 분리커밋 준비, push 없음.
+- 다음 사용자 확인: 2D키워드 직접삽입→저장→품목 미리보기, 연결안함1234의 연결ID만#2DBARCODE로 변경/적용→저장/속성 재열기/품목별값 갱신, 속성창 닫기 오류 없음 확인. 기존CODE128은 연결만으로QR로 바뀌지 않으며 QR 출력이 필요하면 개체형식 직접선택. 운영계정/앱/실물인쇄 재현은 미검증.
+- 운영DB/앱/실물인쇄 미실행, 사용자 app.dart/lock4개 유지·제외.
+
 ## 완료: 빈 바코드 스캔 원본 오류 안내 (1.8.37)
 - 제출 로그 버전1.8.22 및 이미지 확인. 1번째 정상렌더의 실제data123/하단caption1238, 5번째data1234/caption11로 서로 다른 값 확인. 오류 품목은 인코더 호출/실패 로그가 없고 이미지 메시지는 resolver의 빈data 검사 메시지와 일치.
 - 기존 README/항목편집 UI/ItemCodeDataResolver/인접 회귀는 사용자 정의 text를 **하단 글자 전용, 스캔값은 원본 유지**로 명시. 따라서 같은 기본/하단 글자만으로 실제 스캔 원본이 같다고 판단할 수 없으며, 정의text 자체는 정상 품목에 적용되어 있음.

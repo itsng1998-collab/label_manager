@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fortune_sheet/src/fortune_sheet_canvas.dart';
 import 'package:fortune_sheet/src/fortune_sheet_model.dart';
+import 'package:fortune_sheet/src/fortune_sheet_codec.dart';
 import 'package:fortune_sheet/src/fortune_object_layer_panel.dart';
 import 'package:fortune_sheet/src/fortune_sheet_painter.dart';
 
@@ -161,6 +162,125 @@ void main() {
       find.byKey(const ValueKey('fortune-object-property-connectionId')),
       findsOneWidget,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('barcode property links literal to 2D keyword without renderer and restores saved connection', (tester) async {
+    final controller = FortuneSheetController();
+    var renderCalls = 0;
+    const formats = [
+      FortuneBarcodeFormatOption(id: 'code128', label: 'Code128'),
+      FortuneBarcodeFormatOption(id: 'qrCode', label: 'QR'),
+    ];
+    const connections = [
+      FortuneObjectConnectionOption(
+        value: '#2DBARCODE', label: '2D 바코드 (#2DBARCODE)',
+        formatId: 'qrCode', formatLabel: 'QR',
+      ),
+    ];
+    final workbook = FortuneWorkbook(
+      settings: const FortuneSettings(showToolbar: false, showFormulaBar: false),
+      sheets: [
+        FortuneSheet(id: 's1', name: 'Sheet1', images: const [
+          FortuneImage(id: 'literal', src: 'data:image/png;base64,$_testPngBase64',
+            left: 20, top: 20, width: 120, height: 60,
+            extraFields: {
+              'fortuneBarcode': true, 'barcodeText': '1234',
+              'barcodeFormatId': 'code128', 'barcodeBarHeight': 10,
+            }),
+        ]),
+      ],
+    );
+    await tester.pumpWidget(MaterialApp(
+      home: Row(children: [
+        SizedBox(width: 500, height: 700, child: FortuneSheetCanvas(
+          workbook: workbook, controller: controller,
+          barcodeFormats: formats, barcodeObjectOptions: connections,
+          barcodeRenderer: (_) async {
+            renderCalls++;
+            return null;
+          },
+        )),
+        SizedBox(width: 300, height: 700, child: FortuneObjectLayerPanel(
+          controller: controller, barcodeFormats: formats,
+          barcodeObjectOptions: connections,
+        )),
+      ]),
+    ));
+    const key = FortuneSheetObjectKey(FortuneSheetObjectKind.barcode, 'literal');
+    controller.selectObject(key);
+    await tester.pump();
+    final connection = find.byKey(const ValueKey('fortune-object-property-connectionId'));
+    await revealObjectProperty(tester, connection);
+    await tester.tap(connection);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('2D 바코드 (#2DBARCODE)').last);
+    await tester.pumpAndSettle();
+    final apply = find.byKey(const ValueKey('fortune-object-property-apply'));
+    await revealObjectProperty(tester, apply);
+    tester.widget<FilledButton>(apply).onPressed!();
+    await tester.pumpAndSettle();
+    final saved = fortuneSheetPainter(tester).workbook;
+    expect(renderCalls, 0);
+    expect(saved.activeSheet.images.single.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
+    expect(saved.activeSheet.images.single.extraFields['barcodeFormatId'], 'code128');
+    final restored = FortuneSheetCodec.workbookFromJson(FortuneSheetCodec.workbookToJson(saved));
+    expect(restored.activeSheet.images.single.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
+    await tester.tapAt(tester.getTopLeft(find.byType(FortuneSheetCanvas)) + const Offset(300, 400));
+    await tester.pump();
+    controller.selectObject(key);
+    await tester.pump();
+    await revealObjectProperty(tester, connection);
+    expect(tester.widget<DropdownButtonFormField<String>>(connection).initialValue, '#2DBARCODE');
+    controller.handleUndo();
+    await tester.pump();
+    expect(controller.objectSelection.activeImage!.extraFields[fortuneBarcodeObjectIdExtraKey], isNull);
+    controller.handleRedo();
+    await tester.pump();
+    expect(controller.objectSelection.activeImage!.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
+    expect(controller.objectSelection.activeImage!.src, 'data:image/png;base64,$_testPngBase64');
+  });
+
+  testWidgets('removing barcode property draft does not notify while tree is locked', (tester) async {
+    final controller = FortuneSheetController();
+    late StateSetter updateHost;
+    var showPanel = true;
+    await tester.pumpWidget(MaterialApp(
+      home: StatefulBuilder(builder: (context, setState) {
+        updateHost = setState;
+        return Column(children: [
+          Expanded(child: Row(children: [
+            SizedBox(width: 500, child: FortuneSheetCanvas(
+              controller: controller,
+              workbook: FortuneWorkbook(
+                settings: const FortuneSettings(showToolbar: false, showFormulaBar: false),
+                sheets: [
+                  FortuneSheet(id: 's1', name: 'Sheet1', images: const [
+                    FortuneImage(id: 'barcode', src: 'data:image/png;base64,$_testPngBase64',
+                      left: 20, top: 20, width: 120, height: 60,
+                      extraFields: {'fortuneBarcode': true, 'barcodeText': '1234', 'barcodeFormatId': 'code128'}),
+                  ]),
+                ],
+              ),
+            )),
+            if (showPanel)
+              SizedBox(width: 300, child: FortuneObjectLayerPanel(controller: controller)),
+          ])),
+          AnimatedBuilder(animation: controller, builder: (context, child) => const Text('Observer')),
+        ]);
+      }),
+    ));
+    controller.selectObject(const FortuneSheetObjectKey(FortuneSheetObjectKind.barcode, 'barcode'));
+    await tester.pump();
+    final text = find.byKey(const ValueKey('fortune-object-property-barcodeText'));
+    await revealObjectProperty(tester, text);
+    await tester.enterText(text, 'DRAFT');
+    await tester.pump();
+    updateHost(() => showPanel = false);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(controller.finalizeActiveObjectPropertyDraft(), isTrue);
+    await tester.pump();
     expect(tester.takeException(), isNull);
   });
 

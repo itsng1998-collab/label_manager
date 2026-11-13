@@ -980,7 +980,10 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
 
   @override
   void dispose() {
-    widget.controller.unregisterActiveObjectPropertyDraft(_draftOwner);
+    widget.controller.unregisterActiveObjectPropertyDraft(
+      _draftOwner,
+      deferNotification: true,
+    );
     for (final controller in _fields.values) {
       controller.removeListener(_markPropertyDraft);
       controller.dispose();
@@ -1249,9 +1252,10 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
     _fields[name] = TextEditingController(text: text);
   }
 
-  bool _fieldsMatchInitialText() {
+  bool _fieldsMatchInitialText({bool ignoreConnection = false}) {
     if (!_fields.entries.every(
-      (entry) => _initialFieldText[entry.key] == entry.value.text,
+      (entry) => ignoreConnection && entry.key == 'connectionId' ||
+          _initialFieldText[entry.key] == entry.value.text,
     )) {
       return false;
     }
@@ -1355,6 +1359,20 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
         if (excluded.contains(formatId)) {
           setState(() => _error = '연결 항목에서 지원하는 바코드 형식을 선택하세요.');
           return false;
+        }
+        if (_fieldsMatchInitialText(ignoreConnection: true)) {
+          if (forCommand) return false;
+          if (!widget.controller.wouldUpdateSelectedImage(
+            connectionId: connectionId,
+          )) {
+            setState(() => _error = '연결 ID를 적용할 수 없습니다.');
+            return false;
+          }
+          widget.controller.updateSelectedImage(connectionId: connectionId);
+          widget.onBarcodeDraftRemoved();
+          _completePropertyDraft();
+          setState(() => _error = null);
+          return true;
         }
         if (moduleScale == null ||
             barHeight == null ||

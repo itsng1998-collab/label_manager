@@ -79,6 +79,10 @@ Flutter 기반 레이블 관리 도구입니다. Windows 환경에서 실행되�
 - 항목 편집에서 1D 바코드의 **Line check·Line size·회전**을 숨깁니다. 선은 도형 삽입, 회전은 개체 속성을 사용합니다. 속성의 **모듈 배율**은 2D일 때만 편집 가능하며, 1D 바코드 항목에 연결된 개체에서는 비활성화합니다.
 - 회귀 테스트는 `test\item_code_data_resolver_test.dart`, `test\label_column_edit_dialog_test.dart`, `test\label_sheet_barcode_height_test.dart`와 `test\label_sheet_toolbar_test.dart`의 `GS1 SSCC` 테스트를 사용합니다. Windows 네이티브 인코더 DLL 경로를 `PATH`에 추가하고 `flutter test --no-pub --dart-define=BARCODE_GS1_NATIVE=true test\label_sheet_toolbar_test.dart --name "GS1 SSCC"`로 실제 PNG와 인쇄 이미지 변환을 확인할 수 있습니다. 실제 프린터 발행은 하지 않습니다.
 
+## 바코드 연결 ID 적용
+- 삽입 창에서 2D 키워드를 연결하면 템플릿 바코드를 생성하며, 품목의 출력내용 미리보기·발행에서는 해당 품목의 실제 값으로 생성합니다.
+- 속성에서 **연결 ID만 변경 → 적용**할 때는 이미지 재생성 없이 연결 정보를 반영합니다. 저장·속성 재열기·undo/redo에도 연결을 유지하며, 기존 이미지·크기·바코드 형식은 그대로입니다. 연결 ID 변경만으로 CODE128을 QR 등 다른 형식으로 바꾸지 않으므로 필요한 형식은 개체 속성에서 직접 선택하세요.
+
 ## 바코드 사용자 정의 text
 - 공용라벨관리의 **항목 편집 → 바코드 항목 → 사용자 정의 text** 오른쪽 추가 버튼으로 키워드 편집 창을 엽니다. 현재 사용 항목을 더블클릭하거나 입력란으로 드래그하면 `#키워드`가 삽입됩니다. 직접 입력과 고정 문구도 지원하며 최대 200자입니다.
 - **미리보기 품목**을 선택하면 해당 품목의 실제 값으로 바코드 이미지와 하단 text를 확인할 수 있습니다. 예를 들어 `#TEXT1`의 품목값이 `1234`이면 하단에 `1234`를 표시합니다. 품목이 없거나 이미지 생성에 실패하면 안내를 표시하며 이전 이미지를 재사용하지 않습니다.
