@@ -8,7 +8,7 @@
 - 58,000×24=1,392,000 빈셀 격리배치 실제reader215ms, length read1,392,000회/추가buffer read0회. SQLGetData는 모의 callback, native 메모리 처리 경로 사용. 실제DB 조회시간/네트워크/SQL실행계획 개선 수치가 아니므로 제출169초와 직접비교 금지.
 - 최종 회귀: ODBC reader/connection/params, FortuneTable navigation, print history/index/log 7파일41/41 + 공통 FortuneTable/라벨출력session/print history 3파일111/111(중복5건 제외147건) 통과. 로그 tmp/test_sheet_performance_1.8.30.log 및 tmp/test_sheet_consumers_1.8.30.log(Git 제외).
 - 변경 Dart6파일 analyzer --no-fatal-infos exit0, 오류/경고 없음. 최초 CountingTextScaler의 immutable warning은 final callback+외부counter로 수정 후 재검증. 기존 material import deprecated info4건은 HEAD 동일import 확인, IDE 변경파일 diagnostics 오류없음 및 diff공백검사 통과.
-- pubspec1.8.29→1.8.30 PATCH(기존 대량행 렌더/빈셀 처리 비용 제거, 저장/API/SQL계약 변경 없음), README 갱신. 관련9파일 분리 커밋 예정, push 없음.
+- pubspec1.8.29→1.8.30 PATCH(기존 대량행 렌더/빈셀 처리 비용 제거, 저장/API/SQL계약 변경 없음), README 갱신. **관련9파일 분리 커밋 완료: `977058e0`**, push 없음. 이 해시 기록은 후속 문서 전용 커밋으로 버전 재증가 없음.
 - DTD 기존 연결에 실행앱 없음. 다음 사용자 확인: 새1.8.30에서 동일조건 조회 후 printHistoryQuery 및 OdbcMssqlDriver resultTiming executeMs/fetchMs/rowCount 비교, 휠/스크롤바의 대량행 중간·맨끝 이동 확인. 실제운영 DB조회/실물인쇄/실행앱 프레임성능은 미검증.
 - SQL 수정 전 git history(50634394/f0ecdc30)와 인접 인덱스 tests 확인, SQL Server2017/호환성100 및 기존 승인 인덱스 계약 유지. 운영 DB 접속/변경, 앱 실행, 실제 인쇄 없음. 사용자 app.dart/lock4개 보존·제외.
 
