@@ -11,7 +11,7 @@
 - 변경 Dart2파일 analyzer --no-fatal-infos exit0, 오류/경고 없음. UI회귀가 사용하는 기존 Flutter material import 패턴에 대해 현재 SDK의 deprecated info1건 존재(이번 import 추가), 저장소 전체 UI import 전환은 범위 밖. IDE 변경파일/pubspec diagnostics 오류없음 및 diff 공백검사 통과.
 - pubspec 1.8.28→1.8.29 PATCH(기존 목록 이동/체크의 비정수 매수 예외 수정), README 갱신.
 - 사용자 기존 app.dart 및 lock4개 보존·제외. 운영 DB/앱/프린터 미실행.
-- DTD 기존 연결의 실행 앱 없음. 다음 사용자 확인: 새1.8.29에서 제출 순서의 TEST1 출력 이동 및 품목 발행 체크→목록에 0장 추가→다른 양수 품목과 함께 발행할 때 0장 품목 제외 확인. 관련5파일 분리 커밋 예정, push 없음.
+- DTD 기존 연결의 실행 앱 없음. 다음 사용자 확인: 새1.8.29에서 제출 순서의 TEST1 출력 이동 및 품목 발행 체크→목록에 0장 추가→다른 양수 품목과 함께 발행할 때 0장 품목 제외 확인. **관련5파일 분리 커밋 완료: `eeb85539`**, push 없음. 이 해시 기록은 후속 문서 전용 커밋으로 버전 재증가 없음.
 
 ## 완료: 로그인 창이 열린 상태에서 전체 창 닫기 (1.8.28)
 - 원인: HomePage._guardExit가 Home route 위의 모든 modal을 설정창으로 판단하여 StartupDialog도 종료 차단.
