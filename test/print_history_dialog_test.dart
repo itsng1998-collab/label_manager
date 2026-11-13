@@ -113,6 +113,100 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final grade in [
+    UserGrade.SYSTEM_ADMIN_USER,
+    UserGrade.COOP_ADMIN_USER,
+  ]) {
+    testWidgets('administrator $grade searches and selects history customer', (
+      tester,
+    ) async {
+      const otherCustomer = Customer(
+        customerId: 20,
+        cooperatorId: 'coop1',
+        customerName: 'TEST 거래처',
+      );
+      final queriedCustomers = <int?>[];
+      final summaryCustomers = <String?>[];
+      await pumpContent(
+        tester,
+        grade: grade,
+        loadCustomers: (_) async => const [initialCustomer, otherCustomer],
+        query: ({
+          required startDate,
+          required endDate,
+          required searchType,
+          required searchText,
+          customerId,
+        }) async {
+          queriedCustomers.add(customerId);
+          return queriedCustomers.length == 1 ? [printLog()] : const [];
+        },
+        querySummary: ({
+          required startDate,
+          required endDate,
+          customerName,
+        }) async {
+          summaryCustomers.add(customerName);
+          return const [];
+        },
+      );
+      await tester.tap(find.text('조회'));
+      await tester.pumpAndSettle();
+      final table = find.byType(FortuneTable<PrintHistoryTableRow>);
+      final originalRows =
+          tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows;
+      final customers = find.byType(ModelessDropdownFormField<Customer>);
+      await tester.tap(customers);
+      await tester.pumpAndSettle();
+      final search = find.byKey(
+        const ValueKey('modeless-dropdown-search-field'),
+      );
+      expect(search, findsOneWidget);
+      expect(find.text('거래처 검색'), findsOneWidget);
+      await tester.enterText(search, '없는 거래처');
+      await tester.pump();
+      expect(find.text('검색 결과가 없습니다.'), findsOneWidget);
+      expect(
+        tester.widget<ModelessDropdownFormField<Customer>>(customers)
+            .initialValue!.customerId,
+        initialCustomer.customerId,
+      );
+      await tester.enterText(search, '');
+      await tester.pump();
+      expect(find.text('[전체 보기]'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('modeless-dropdown-menu-item-2')),
+        findsOneWidget,
+      );
+      await tester.enterText(search, ' test ');
+      await tester.pump();
+      expect(find.text('TEST 거래처'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('modeless-dropdown-menu-item-1')),
+        findsNothing,
+      );
+      await tester.tap(find.text('TEST 거래처'));
+      await tester.pumpAndSettle();
+      expect(search, findsNothing);
+      expect(
+        tester.widget<ModelessDropdownFormField<Customer>>(customers)
+            .initialValue!.customerId,
+        otherCustomer.customerId,
+      );
+      expect(queriedCustomers, [initialCustomer.customerId]);
+      expect(
+        tester.widget<FortuneTable<PrintHistoryTableRow>>(table).rows,
+        same(originalRows),
+      );
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+      await tester.tap(find.text('조회'));
+      await tester.pumpAndSettle();
+      expect(queriedCustomers, [initialCustomer.customerId, otherCustomer.customerId]);
+      expect(summaryCustomers, [initialCustomer.customerName, otherCustomer.customerName]);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('history filters retain results until the next query completes', (
     tester,
   ) async {

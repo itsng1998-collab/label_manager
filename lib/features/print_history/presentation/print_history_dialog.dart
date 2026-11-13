@@ -589,6 +589,9 @@ class _PrintHistoryDialogContentState extends State<PrintHistoryDialogContent> {
                       child: ModelessDropdownFormField<Customer>(
                         key: ValueKey(_selectedCooperator?.id),
                         initialValue: _selectedCustomer,
+                        searchTextForValue: (customer) => customer.customerName,
+                        searchHintText: '거래처 검색',
+                        debugLabel: 'printHistoryCustomer',
                         decoration: const InputDecoration(
                           labelText: '거래처',
                           isDense: true,
