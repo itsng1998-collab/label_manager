@@ -74886,10 +74886,18 @@ class FortuneSheetPainter extends CustomPainter {
     double textScale = 1,
     Color? textColor,
   }) {
+    final rawLineHeight = cell.extraFields['lineHeight'];
+    final lineHeight = rawLineHeight is num
+        ? rawLineHeight.toDouble()
+        : double.tryParse('$rawLineHeight');
     final baseStyle = _cellTextStyle(
       cell,
       fontSize: fontSize,
       textColor: textColor,
+    ).copyWith(
+      height: lineHeight != null && lineHeight.isFinite && lineHeight > 0
+          ? lineHeight
+          : null,
     );
     final runs = cell.inlineRuns;
     if (runs == null || runs.isEmpty) {

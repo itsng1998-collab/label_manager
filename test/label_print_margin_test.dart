@@ -320,6 +320,86 @@ void main() {
     },
   );
 
+  for (final spacing in [80, 170, 300]) {
+    testWidgets(
+    '$spacing percent left margin preserves first-line top in preview and capture',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1000, 850));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final original = _sheet();
+      const coord = fs.FortuneCellCoord(0, 0);
+      final source = original.copyWith(cells: {
+        ...original.cells,
+        coord: original.cells[coord]!.copyWith(
+          foreground: const Color(0xff0000ff),
+        ),
+      });
+      final workbook = fs.FortuneWorkbook(sheets: [source]);
+      final capture = LabelSheetOutputCaptureController();
+      final zoom = LabelSheetZoomController();
+      addTearDown(zoom.dispose);
+      int firstBlueRow(img.Image pixels) {
+        final ys = [
+          for (final pixel in pixels)
+            if (pixel.b > 128 && pixel.r < 64 && pixel.g < 64) pixel.y,
+        ]..sort();
+        expect(ys, isNotEmpty);
+        return ys.first;
+      }
+
+      final previewTops = <int>[];
+      final captureTops = <int>[];
+      final driverTops = <int>[];
+      for (final left in [0.0, 10.0, 0.0]) {
+        final options = _options(left: left, spacing: spacing);
+        await tester.pumpWidget(MaterialApp(
+          home: Scaffold(body: LabelOutputPreview(
+            workbook: workbook,
+            hintText: null,
+            identityKey: 'spacing-margin',
+            labelSize: const LabelSize(
+              labelSizeId: 1, brandId: 1, labelSizeName: 'Spacing margin',
+              labelSizeCommon: LabelSizeCommon(width: 80, height: 60, rtf: ''),
+            ),
+            imageObjectIds: const [],
+            barcodeObjectIds: const [],
+            printOptions: options,
+            outputCaptureController: capture,
+            zoomController: zoom,
+          )),
+        ));
+        await tester.pumpAndSettle();
+        zoom.setZoomPercent(150);
+        await tester.pumpAndSettle();
+        previewTops.add(firstBlueRow(await _previewPixels(tester)));
+        final raster = await tester.runAsync(() => capture.capture(
+          dpi: _metrics.dpi, lineSpacingPercent: spacing, options: options,
+        ));
+        captureTops.add(firstBlueRow(img.decodePng(raster!.pngBytes)!));
+        final driver = await tester.runAsync(() => capture.captureWindowsDriver(
+          metrics: _metrics, options: options, lineSpacingPercent: spacing,
+        ));
+        // Approved native text is omitted from the fallback PNG.
+        final native = driver!.textDescriptors
+            .where((descriptor) => descriptor.text.startsWith('Margin'))
+            .firstOrNull;
+        driverTops.add(
+          native?.top ?? firstBlueRow(img.decodePng(driver.pngBytes)!),
+        );
+      }
+      expect(previewTops[1], closeTo(previewTops[0], 1));
+      expect(previewTops[2], previewTops[0]);
+      expect(captureTops[1], closeTo(captureTops[0], 1));
+      expect(captureTops[2], captureTops[0]);
+      expect(driverTops[1], closeTo(driverTops[0], 1));
+      expect(driverTops[2], driverTops[0]);
+      expect(source.rowHeights, original.rowHeights);
+      expect(source.cells[coord]!.extraFields['lineHeight'], 1);
+      await tester.pumpWidget(const SizedBox());
+    },
+    );
+  }
+
   testWidgets(
     'preview, raster and driver captures format margins exactly once',
     (tester) async {

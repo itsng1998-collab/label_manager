@@ -1,5 +1,15 @@
 # SESSION HANDOFF
 
+## 완료: 줄간격 170%에서 왼쪽 여백 변경 시 상단 이동 (1.8.47)
+- 제출 이미지2장 및 로그(v1.8.22) 확인. 80×60, 줄간격170, 왼쪽여백0→10mm에서 첫줄이 내려가는 현상. 여백에 따른 정상 줄바꿈/후속 문단 이동은 유지하면서 불필요한 첫줄 세로이동만 제거.
+- 공통 출력용 row 높이 계산·native/캡처 TextSpan은 cell lineHeight를 사용하지만 화면 painter의 기본 TextStyle은 이를 누락함. 실제170%/왼쪽0→10→0/150%zoom 회귀가 수정 전 첫파란글자 y74→84(10px 하강)로 실패하여 재현 확인.
+- 일반 텍스트의 가운데 정렬 잔여높이가 줄바꿈 수에 따라 증가하는 것이 원인. 기존 inline/캡처와 같은 유효 lineHeight를 화면의 일반·inline TextSpan 기본 style에도 반영하는 최소수정. 세로쓰기/별도 script painter 등은 변경하지 않음. 원본 여백/row 높이/폰트·기존 줄바꿈 로직 불변.
+- 80/170/300% × 왼쪽0→10→0mm/150%zoom 실제 픽셀 focused3/3 통과. 미리보기/원본 캡처/Windows native 또는 fallback의 첫줄 상단 유지·원본불변 확인. 최종 여백 전체9/9 및 변경2Dart analyze 오류/경고0(기존Material info2) 재통과.
+- 1.8.46→1.8.47 PATCH(화면의 줄간격 렌더 누락만 수정·저장/DB/API 호환), README 반영.
+- 관련5파일813통과/1실패(typed object culling includes exact clip boundary contact). 수정 전 painter에서도 동일 expected>20/actual0 실패 확인하여 본수정과 무관한 기존이슈로 유지. 본 TextSpan 수정 복원 후 최종9/9 재통과. Windows Debug build 성공·exe FileVersion/ProductVersion1.8.47 확인.
+- 관련5파일 분리커밋 예정·push 없음. 사용자 확인: 80×60 품목/줄간격170에서 왼쪽여백0→10→0으로 변경해 첫줄 상단 유지 확인. 정상 줄바꿈/후속 문단 이동은 유지. 운영DB 접근/변경·실물인쇄 미실행.
+- 기존 app.dart/lock4개 보존·제외. 운영DB 접근/변경·실물인쇄 없이 재현. 다음 PATCH 1.8.47.
+
 ## 완료: 공용라벨 출력 시스템 통일화 (1.8.46)
 - 제출 이미지의 Flutter 라벨출력 배치에 공용라벨 출력창을 맞춤: 여백(왼쪽/오른쪽/위쪽), 출력 조정(왼쪽 밀기/위쪽 밀기/추가 영역/가로 폭 보정), 자동줄간격/출력방향, 프린터 선택 순서. 공용라벨 매수/발행/적용/취소는 유지.
 - 기존 공통 LabelPrintSettingsPanel의 조정용 controller 3개를 workbench가 전달하지 않음. preferences/model/raster는 이미 해당 필드를 지원하지만 공용라벨의 로드/저장/실제 옵션 생성이 누락됨. shared panel 현대식 배치 및 매수/버튼 충돌 해소, 실제 옵션/저장 연결 완료.
