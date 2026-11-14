@@ -1,6 +1,6 @@
 # SESSION HANDOFF
 
-## 완료 검증: ODBC 결과 읽기 HY009 오류 (1.8.42)
+## 완료: ODBC 결과 읽기 HY009 오류 (1.8.42)
 - 최신1.8.41 로그의 DB 연결은130/174ms 성공, 이후 readOdbcCell 길이조회에서 HY009 발생. 현재TCP도24ms 성공. 서버접속 장애가 아니라 NULL TargetValuePtr/BufferLength0 probe의 Driver Manager 오류.
 - 사용자 승인: 앱 동작 보존하며 수정. NULL/빈셀 fast path·한글/긴값/바이너리·형변환/연결상태 보존, native 읽기전용 상수 SELECT로 재현/수정 검증 예정. 운영 테이블 조회·변경/인쇄 없음.
 - 기존 app.dart/lock4개는 제외. 수정 전 신규 non-null 회귀 및 실제 Driver18 상수 SELECT가 동일 HY009로 실패 확인.
@@ -8,7 +8,8 @@
 - 기본회귀6개와 native Driver18 상수SELECT1개 **7/7 통과**. native에서 NULL/빈문자·빈바이너리/한글/12000자긴문자/12000byte긴바이너리/정수·decimal·BIT 및 후속SELECT1 성공. 1392000빈셀 mock에서 읽기1392000·대형버퍼읽기0·620ms(실서버 성능 아님).
 - 관련6파일 ODBC/연결상태/파라미터/DbClient/트랜잭션/시작연결 **52/52 통과(native1포함)**. 변경3Dart analyze 신규lint3개 수정 후 No issues found. git diff --check 통과. Windows Debug build 성공, exe ProductVersion1.8.42 확인.
 - 새exe 실제시작 smoke: 11:57:12 시작→DB 연결75ms 성공, 창 생성/18초 유지 동안 HY009·22003·DbIsolate error 없음. 로그인/발행/업무데이터조회 없이 시작만 검증하고 생성PID8300을 정상종료. 운영데이터변경 없음.
-- 1.8.41→1.8.42 PATCH(국소ODBC read/DB반환계약 유지), README 반영. 다음: 최종focused·범위stage/커밋. 기존 app.dart/lock4개 계속 제외.
+- 최종focused native7/7 재통과. 1.8.41→1.8.42 PATCH(국소ODBC read/DB반환계약 유지), README 반영. **관련6파일 분리커밋 완료: `1cd9c2c1`**, push 없음. 기존 app.dart/lock4개만 dirty 유지·제외. 후속handoff 해시기록 커밋은 버전 재증가 없음.
+- 다음 사용자 확인: v1.8.42 새exe 재실행→로그인 및 일반 조회/발행 흐름 확인. 시작연결/실제ODBC 데이터타입/연결후속조회는 검증했으나 사용자 계정 로그인·업무흐름 전체/실물발행은 미실행.
 
 ## 완료: GS1 AI 복수 키워드 선택 (1.8.41)
 - 사용자 material_ui 전환을 직접 하지 않았다고 확인. 09:53경 변경 발생, 이 세션에 전환 실행 기록 없음·변경 주체 미확인. 사용자 승인으로 전환만 선별복구 및 GS1 재개. 121파일 import 치환(5파일 show한정 포함)/중복 main import·zoom 오변환·manifest 의존성 제거. root/fortune offline pub get으로 material_ui 및 불필요 전환 의존성 제거, 기존 app.dart/lock4개 변경 및 GS1 작업 보존. 전환흔적 코드/manifest/lock 없음 확인.
