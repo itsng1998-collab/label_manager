@@ -541,7 +541,7 @@ void main() {
       final result = resolver.resolve(gs1);
       expect(result.error, isNull);
       expect(result.data, '10LOT-A${String.fromCharCode(29)}011233102250101');
-      expect(result.displayText, result.data);
+      expect(result.displayText, '(10)LOT-A(01)123(3102)250101');
     });
 
     for (final showCode in [true, false]) {
@@ -573,6 +573,7 @@ void main() {
         final result = resolver.resolveObject('#GS1BARCODE')!;
         expect(result.error, isNull);
         expect(result.data, '00$value');
+        expect(result.displayText, '(00)$value');
         expect(itemCodeTokenColumnValue(
           column: source, columns: columns, columnValue: (_) => value,
           referenceAt: DateTime(2026, 10, 26),

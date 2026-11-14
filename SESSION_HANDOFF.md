@@ -1,5 +1,14 @@
 # SESSION HANDOFF
 
+## 완료: GS1 사람이 읽는 텍스트의 AI 괄호 표시 (1.8.45)
+- 요청: 하단 `0108809357930266`을 `(01)08809357930266`로 표시. 인코딩 원문/FNC1/스캔 데이터는 변경하지 않음.
+- 원인: resolver의 GS1 표시 문구가 원문이며, 품목/출력 metadata에서도 GS1 표시 문구를 제거함. 정확한 AI 경계를 아는 resolver에서 `(실제AI)값`을 별도로 조합하고 공통 metadata 경로에 전달 완료. 인코더/스캔 데이터 변경 없음.
+- 개체의 사람이 읽는 텍스트 checkbox/앞뒤 텍스트는 보존. AI 키워드의 셀용 GS1 code 표시 옵션과 하단 caption은 독립. 복수 AI/가변길이 FNC1/3102/GTIN 및 표시·미표시/3형식 회귀 통과.
+- focused GS1 15개 통과·native 조건2개 skip. 관련4파일 전체 native 실행350통과/2실패: 한글 ANSI RTF의 딸기→딪기 기대값 불일치, 패널재생성 확대율110→200. 수정 전 resolver로 두실패만 재실행하여 동일실패 확인·본수정과 무관, 기존이슈는 범위외로 유지. resolver 수정 복원 완료.
+- 괄호 caption 포함 실제 PNG 3AIM/원문/FNC1/120px geometry 및 GTIN/SSCC 표시·미표시·앞뒤 텍스트 검증 통과. 변경4Dart analyze 오류/경고0·기존Material info2. 최종 native GS1 focused23/23 통과. Windows Debug build 성공·exe FileVersion/ProductVersion1.8.45 검증.
+- 1.8.44→1.8.45 PATCH(하단 표시만 수정·저장/DB/API 호환 유지), README 반영. 기존 app.dart/lock4개 보존·제외. 운영DB변경/실물인쇄 없음.
+- 관련7파일 분리커밋 예정·push 없음. 다음 사용자 확인: GS1 연결 개체의 사람이 읽는 텍스트 표시→저장→품목 GTIN 입력→하단 `(01)08809357930266` 및 실물 스캔/인쇄 확인. 운영DB저장/실물스캐너 앱·인쇄는 미실행.
+
 ## 완료: GS1/2D 사용자 정의 키워드 편집 UI (1.8.44)
 - 제출 이미지: 바코드 사용자 정의 TEXT의 키워드 표/큰 입력창/품목 미리보기 UI를 QR 사용자 정의 data 및 GS1 포함 AI 입력에도 적용 요청.
 - 기존 TEXT editor 재사용 완료: QR 사용자 정의 생성방식에만 새입력UI·기존data/checkbox/다른생성방식 유지. GS1은 AI만목록표시·연속# 및 복수ID 저장/순서 유지. QR/GS1은 원래 없던200자제한 추가하지 않음.

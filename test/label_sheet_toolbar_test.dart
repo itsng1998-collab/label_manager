@@ -990,6 +990,9 @@ void main() {
                       fortuneBarcodeObjectIdExtraKey: '#GS1BAR${entry.$1 + 1}',
                       'barcodeFormatId': entry.$2.value,
                       'barcodeText': 'template',
+                      'barcodeShowText': true,
+                      'barcodeLeadingText': 'LOT 01 ',
+                      'barcodeTrailingText': ' END',
                     },
                   ),
               ],
@@ -1019,7 +1022,13 @@ void main() {
       expect(requests.map((request) => request.formatId), formats.values);
       expect(
         requests.every(
-          (request) => request.isGs1 && request.text == '0108809357930266',
+          (request) =>
+              request.isGs1 &&
+              request.text == '0108809357930266' &&
+              request.humanReadableText == '(01)08809357930266' &&
+              request.showHumanReadableText &&
+              request.leadingText == 'LOT 01 ' &&
+              request.trailingText == ' END',
         ),
         isTrue,
       );
@@ -1105,6 +1114,8 @@ void main() {
             return FortuneBarcodeRenderResult(bytes: Uint8List.fromList([1, 2, 3]));
           });
         expect(request!.text, '00$value');
+        expect(request!.humanReadableText, '(00)$value');
+        expect(request!.showHumanReadableText, isFalse);
         expect(request!.formatId, 'code128');
         expect(request!.isGs1, isTrue);
         expect(rendered.activeSheet.images.single.extraFields['itemCodeError'], isNull);

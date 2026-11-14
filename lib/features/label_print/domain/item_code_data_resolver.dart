@@ -257,6 +257,7 @@ class ItemCodeDataResolver {
     }
 
     final parts = <String>[];
+    final displayParts = <String>[];
     for (var index = 0; index < column.containColumnIds.length; index++) {
       final source = _columnById(column.containColumnIds[index]);
       if (source == null || source.gs1Ai.isEmpty) {
@@ -305,6 +306,7 @@ class ItemCodeDataResolver {
       parts
         ..add(source.gs1Ai)
         ..add(sourceValue);
+      displayParts.add('(${source.gs1Ai})$sourceValue');
       if (definition.needsFnc1 && index < column.containColumnIds.length - 1) {
         parts.add(String.fromCharCode(29));
       }
@@ -313,7 +315,7 @@ class ItemCodeDataResolver {
     return _result(
       column,
       data: data,
-      displayText: column.showGs1Code ? data : '',
+      displayText: displayParts.join(),
       formatId: formatId,
     );
   }
@@ -444,8 +446,9 @@ Map<String, Object?> itemCodeBarcodeMetadata(
     ..['preserveTemplateBarcodeFormat'] = true
     ..['barcodeGs1'] = result.column.typeCode == TColumnType.TYPE_GS1_BARCODE
     ..['barcodeText'] = result.data;
-  if (result.column.typeCode == TColumnType.TYPE_BARCODE &&
-      result.column.barcodeCaption.isNotEmpty) {
+  if (result.column.typeCode == TColumnType.TYPE_GS1_BARCODE ||
+      (result.column.typeCode == TColumnType.TYPE_BARCODE &&
+          result.column.barcodeCaption.isNotEmpty)) {
     next['barcodeDisplayText'] = result.displayText;
   } else {
     next.remove('barcodeDisplayText');

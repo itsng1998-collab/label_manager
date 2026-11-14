@@ -256,11 +256,18 @@ void main() {
       (id: 'qrCode', aim: ']Q3', native: zxing.Format.qrCode),
       (id: 'dataMatrix', aim: ']d2', native: zxing.Format.dataMatrix),
     ]) {
-      for (final payload in [
-        '0108809357930266',
-        '010880935793026610LOT-A\u001d211234',
-        '010880935793026610LOT%XYZ',
+      for (final entry in [
+        (data: '0108809357930266', caption: '(01)08809357930266'),
+        (
+          data: '010880935793026610LOT-A\u001d211234',
+          caption: '(01)08809357930266(10)LOT-A(21)1234',
+        ),
+        (
+          data: '010880935793026610LOT%XYZ',
+          caption: '(01)08809357930266(10)LOT%XYZ',
+        ),
       ]) {
+        final payload = entry.data;
         final rendered = await tester.runAsync(
           () => labelSheetBarcodeRenderer(
             FortuneBarcodeRequest(
@@ -271,6 +278,7 @@ void main() {
               rotation: 0,
               barHeight: 70,
               showHumanReadableText: true,
+              humanReadableText: entry.caption,
               isGs1: true,
             ),
           ),
@@ -430,6 +438,7 @@ void main() {
           rotation: 0,
           isGs1: true,
           showHumanReadableText: true,
+          humanReadableText: '(01)08809357930266',
         );
         expect(labelSheetBarcodeOutputSize(request), (width: 120, height: 60));
         final result = await tester.runAsync(
