@@ -74,7 +74,7 @@ class LabelPrintSettingsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     return SizedBox(
       key: ValueKey(
-        _hasLabelPrintAdjustments
+        _hasLabelPrintAdjustments && copiesController == null
             ? 'label-print-settings-dialog'
             : 'label-sheet-print-settings-dialog',
       ),
@@ -511,19 +511,19 @@ class LabelPrintSettingsPanel extends StatelessWidget {
                 ),
               ),
             ),
-          if (!_hasLabelPrintAdjustments && copiesController != null)
-            const Positioned(
+          if (copiesController != null)
+            Positioned(
               left: 24,
-              top: 187,
-              child: Text(
+              top: _hasLabelPrintAdjustments ? 302 : 187,
+              child: const Text(
                 '매수',
                 style: TextStyle(fontSize: 30, color: Color(0xff000000)),
               ),
             ),
-          if (!_hasLabelPrintAdjustments && copiesController != null)
+          if (copiesController != null)
             Positioned(
               left: 91,
-              top: 189,
+              top: _hasLabelPrintAdjustments ? 304 : 189,
               width: 84,
               height: 38,
               child: _PrintDialogInput(
@@ -534,14 +534,14 @@ class LabelPrintSettingsPanel extends StatelessWidget {
               ),
             ),
           Positioned(
-            left: _hasLabelPrintAdjustments ? 334 : 245,
+            left: _hasLabelPrintAdjustments && onIssue == null ? 334 : 245,
             bottom: 12,
             width: 84,
             height: 30,
             child: _PrintDialogButton(label: '취소', onPressed: onClose),
           ),
           Positioned(
-            left: _hasLabelPrintAdjustments ? 423 : 334,
+            left: _hasLabelPrintAdjustments && onIssue == null ? 423 : 334,
             bottom: 12,
             width: 84,
             height: 30,

@@ -41,6 +41,30 @@ void main() {
     expect(fallback.orientation, LabelSheetPrintOrientation.horizontal);
   });
 
+  test('print options reject invalid right margin and push values', () {
+    for (final values in [
+      ('-1', '0', '0'),
+      ('NaN', '0', '0'),
+      ('0', 'bad', '0'),
+      ('0', '0', 'Infinity'),
+    ]) {
+      expect(
+        () => labelSheetPrintOptionsFromInput(
+          copies: '1',
+          leftMarginMm: '0',
+          rightMarginMm: values.$1,
+          topMarginMm: '0',
+          leftPushMm: values.$2,
+          topPushMm: values.$3,
+          extraAreaMm: '0',
+          autoSpacing: 'none',
+          orientation: 'horizontal',
+        ),
+        throwsFormatException,
+      );
+    }
+  });
+
   test('print range uses physical size with custom and default axes', () {
     final range = labelSheetPrintRange(
       fs.FortuneSheet(

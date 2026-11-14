@@ -7,6 +7,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:fortune_sheet/fortune_sheet.dart';
+import 'package:label_manager/features/label_print/application/label_print_settings.dart';
 import 'package:label_manager/features/label_size/domain/label_size.dart';
 import 'package:label_manager/features/nutrition/data/nutrition_box_dao.dart';
 import 'package:label_manager/features/nutrition/domain/nutrition_box.dart';
@@ -970,6 +971,9 @@ class LabelSheetOutputCaptureController {
   @visibleForTesting
   FortuneSheet? get debugActiveSheet => _state?._latestWorkbook.activeSheet;
 
+  @visibleForTesting
+  LabelSheetPrintOptions? get debugPrintOptions => _state?._currentPrintOptions();
+
   Future<LabelSheetOutputCapture?> capture({
     required double dpi,
     required int? lineSpacingPercent,
@@ -1081,7 +1085,13 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   );
   late final TextEditingController _printLeftMarginController =
       TextEditingController(text: '0.0');
+  late final TextEditingController _printRightMarginController =
+      TextEditingController(text: '0.0');
   late final TextEditingController _printTopMarginController =
+      TextEditingController(text: '0.0');
+  late final TextEditingController _printLeftPushController =
+      TextEditingController(text: '0.0');
+  late final TextEditingController _printTopPushController =
       TextEditingController(text: '0.0');
   late final TextEditingController _printExtraAreaController =
       TextEditingController(text: '0.0');
@@ -1139,6 +1149,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   String _printAutoSpacing = 'none';
   String _printOrientation = 'horizontal';
   String _printSelectedPrinterName = '';
+  bool _printPdfSingleFile = true;
   bool _printDriverSettingsBusy = false;
 
   FortuneWorkbook get _baseWorkbook {
@@ -1608,7 +1619,10 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
     }
     _zoomController.dispose();
     _printLeftMarginController.dispose();
+    _printRightMarginController.dispose();
     _printTopMarginController.dispose();
+    _printLeftPushController.dispose();
+    _printTopPushController.dispose();
     _printExtraAreaController.dispose();
     _printWidthAppendController.dispose();
     _printCopiesController.dispose();
@@ -2144,34 +2158,57 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
     LabelSheetPreferredPrintSettings? settings,
   ) {
     _printLeftMarginController.text = settings?.leftMargin ?? '0.0';
+    _printRightMarginController.text = settings?.rightMargin ?? '0.0';
     _printTopMarginController.text = settings?.topMargin ?? '0.0';
+    _printLeftPushController.text = settings?.leftPush ?? '0.0';
+    _printTopPushController.text = settings?.topPush ?? '0.0';
     _printExtraAreaController.text = settings?.extraArea ?? '0.0';
     _printWidthAppendController.text = settings?.widthAppend ?? '0.0';
     _printCopiesController.text = '1';
     _printAutoSpacing = settings?.autoSpacing ?? 'none';
     _printOrientation = settings?.orientation ?? 'horizontal';
     _printSelectedPrinterName = settings?.printerName ?? '';
+    _printPdfSingleFile = settings?.pdfSingleFile ?? true;
   }
 
   LabelSheetPreferredPrintSettings? _currentPrintSettingsPreference() {
     final printerName = _printSelectedPrinterName.trim();
-    if (printerName.isEmpty) {
+    if (parseLabelPrintSettingsSnapshot(
+      printerName: printerName,
+      leftMargin: _printLeftMarginController.text,
+      rightMargin: _printRightMarginController.text,
+      topMargin: _printTopMarginController.text,
+      leftPush: _printLeftPushController.text,
+      topPush: _printTopPushController.text,
+      lineSpacing: _printAutoSpacing == 'none' ? '0' : _printAutoSpacing,
+      extraArea: _printExtraAreaController.text,
+      widthAppend: _printWidthAppendController.text,
+      orientation: _printOrientation,
+      pdfSingleFile: _printPdfSingleFile,
+    ) == null) {
       return null;
     }
     return LabelSheetPreferredPrintSettings(
       printerName: printerName,
       leftMargin: _printLeftMarginController.text,
+      rightMargin: _printRightMarginController.text,
       topMargin: _printTopMarginController.text,
+      leftPush: _printLeftPushController.text,
+      topPush: _printTopPushController.text,
       autoSpacing: _printAutoSpacing,
       extraArea: _printExtraAreaController.text,
       widthAppend: _printWidthAppendController.text,
       orientation: _printOrientation,
+      pdfSingleFile: _printPdfSingleFile,
     );
   }
 
   Future<void> _handleApplyPrintSettings() async {
     final settings = _currentPrintSettingsPreference();
     if (settings == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('프린터 및 출력 설정의 입력값을 확인해 주세요.')),
+      );
       return;
     }
     await LabelPrinterPreferences.savePreferredPrintSettings(settings);
@@ -2200,13 +2237,38 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
       return;
     }
 
-    final options = _currentPrintOptions();
+    late final LabelSheetPrintOptions options;
+    try {
+      options = _currentPrintOptions();
+    } on FormatException catch (error) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(error.message)),
+      );
+      return;
+    }
     final dpi = await _printDpiForPrinter(printer);
     final metrics = LabelSheetPrintPageMetrics(
       labelWidthMm: physicalSize.widthMm,
       labelHeightMm: physicalSize.heightMm,
       dpi: dpi,
     );
+    late final FortuneSheet outputSheet;
+    try {
+      outputSheet = labelSheetWithOutputFormatting(
+        sheet: sheet,
+        settings: sheetSettings,
+        metrics: metrics,
+        options: options,
+        lineSpacingPercent: options.autoSpacingPercent,
+      );
+    } on FormatException catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error.message)),
+        );
+      }
+      return;
+    }
     final profile = detectPrinterProfile(printer);
     final rawPortName = Platform.isWindows
         ? await RawPrinterWin32.queryPrinterPortName(printer)
@@ -2246,13 +2308,6 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
             lineSpacingPercent: options.autoSpacingPercent,
           )
         : null;
-    final outputSheet = labelSheetWithOutputFormatting(
-      sheet: sheet,
-      settings: sheetSettings,
-      metrics: metrics,
-      options: options,
-      lineSpacingPercent: options.autoSpacingPercent,
-    );
     final capture = backend == LabelPrintBackend.pdf ||
         backend == LabelPrintBackend.ezplBandCoolingRows
         ? await _controller.captureRangeAsPng(
@@ -2683,10 +2738,16 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   }
 
   LabelSheetPrintOptions _currentPrintOptions() {
+    if (_currentPrintSettingsPreference() == null) {
+      throw const FormatException('프린터 및 출력 설정의 입력값을 확인해 주세요.');
+    }
     return labelSheetPrintOptionsFromInput(
       copies: _printCopiesController.text,
       leftMarginMm: _printLeftMarginController.text,
+      rightMarginMm: _printRightMarginController.text,
       topMarginMm: _printTopMarginController.text,
+      leftPushMm: _printLeftPushController.text,
+      topPushMm: _printTopPushController.text,
       extraAreaMm: _printExtraAreaController.text,
       widthAppendMm: _printWidthAppendController.text,
       autoSpacing: _printAutoSpacing,
@@ -3620,16 +3681,24 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
       child: BlockingModelessDialogFrame(
         title: '프린터 설정',
         width: 526,
-        height: 278,
+        height: 390,
         closeIcon: const LabelPrintDialogCloseIcon(),
         onClose: _closePrintSettingsDialog,
         child: _ClosedLoopDialogFocus(
           child: LabelPrintSettingsPanel(
             leftMarginController: _printLeftMarginController,
+            rightMarginController: _printRightMarginController,
             topMarginController: _printTopMarginController,
+            leftPushController: _printLeftPushController,
+            topPushController: _printTopPushController,
             extraAreaController: _printExtraAreaController,
             widthAppendController: _printWidthAppendController,
             copiesController: _printCopiesController,
+            autoSpacingItems: LabelPrintSettingsPanel.buildAutoSpacingItems(
+              minimum: 80,
+              step: 5,
+              includePercent: true,
+            ),
             autoSpacing: _printAutoSpacing,
             orientation: _printOrientation,
             selectedPrinterName: _printSelectedPrinterName,

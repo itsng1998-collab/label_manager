@@ -1,5 +1,15 @@
 # SESSION HANDOFF
 
+## 완료: 공용라벨 출력 시스템 통일화 (1.8.46)
+- 제출 이미지의 Flutter 라벨출력 배치에 공용라벨 출력창을 맞춤: 여백(왼쪽/오른쪽/위쪽), 출력 조정(왼쪽 밀기/위쪽 밀기/추가 영역/가로 폭 보정), 자동줄간격/출력방향, 프린터 선택 순서. 공용라벨 매수/발행/적용/취소는 유지.
+- 기존 공통 LabelPrintSettingsPanel의 조정용 controller 3개를 workbench가 전달하지 않음. preferences/model/raster는 이미 해당 필드를 지원하지만 공용라벨의 로드/저장/실제 옵션 생성이 누락됨. shared panel 현대식 배치 및 매수/버튼 충돌 해소, 실제 옵션/저장 연결 완료.
+- 레거시 PrintSetupInfoCommDlg.cpp의 오른쪽 여백/밀기 로드·적용·printData 전달과 제출 이미지를 대조함. 기존 app.dart/lock4개 보존·제외, 운영DB/실물인쇄 없음.
+- focused10/10: 창 배치/독립버튼/매수/퍼센트·수명주기/포커스, 불러오기→수정→실제 current 옵션→Windows BGRA 픽셀의 이동/오른쪽 잘림→적용→재열기 및 잘못된 입력 차단. 공유 PDF 단일파일 false 유지 확인.
+- 공통 snapshot parser로 Apply/Issue 입력 검증, 실제 렌더 전에 여백 오류 안내. 신규 입력 helper는 NaN/무한대/잘못된 문자열/음수 오른쪽 여백을 명시적으로 거부. 변경5Dart analyze 오류/신규경고0, 기존 unused2(HEAD에도 존재)·Material info3 유지.
+- 관련 출력/설정/prefs/session/밀기미리보기/줄간격6파일 전체77/77 통과. focused10과 중복2를 제외해 고유85개 통과. Windows Debug build 성공·exe FileVersion/ProductVersion1.8.46 확인.
+- 1.8.45→1.8.46 PATCH(기존 출력창/출력 옵션 국소 통일·DB/저장/API 호환), README 반영.
+- 관련8파일 분리커밋 예정·push 없음. 다음 사용자 확인: 공용라벨 저장 옆 출력→오른쪽 여백/밀기 입력→적용·재열기→실물 발행. 운영DB변경/실물인쇄 미실행.
+
 ## 완료: GS1 사람이 읽는 텍스트의 AI 괄호 표시 (1.8.45)
 - 요청: 하단 `0108809357930266`을 `(01)08809357930266`로 표시. 인코딩 원문/FNC1/스캔 데이터는 변경하지 않음.
 - 원인: resolver의 GS1 표시 문구가 원문이며, 품목/출력 metadata에서도 GS1 표시 문구를 제거함. 정확한 AI 경계를 아는 resolver에서 `(실제AI)값`을 별도로 조합하고 공통 metadata 경로에 전달 완료. 인코더/스캔 데이터 변경 없음.

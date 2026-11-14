@@ -48,6 +48,7 @@ import 'package:label_manager/features/label_sheet/label_sheet_workbench.dart';
 import 'package:label_manager/features/label_sheet/presentation/label_sheet_image_import_preview_layout.dart';
 import 'package:label_manager/features/label_sheet/presentation/label_sheet_settings.dart';
 import 'package:label_manager/widgets/label_sheet_zoom.dart';
+import 'package:label_manager/widgets/label_print_settings_panel.dart';
 import 'package:label_manager/widgets/snackbar.dart';
 import 'package:label_manager/printing/label_printer_preferences.dart';
 import 'package:label_manager/printing/label_sheet_print_job.dart';
@@ -6294,21 +6295,42 @@ void main() {
     expect(find.text('발행'), findsOneWidget);
     expect(find.text('적용'), findsOneWidget);
     expect(_printDialogCloseButtonFinder(), findsOneWidget);
-    expect(find.text('%'), findsWidgets);
+    expect(find.text('출력 조정'), findsOneWidget);
+    expect(find.text('오른쪽'), findsOneWidget);
+    expect(find.text('왼쪽 밀기'), findsOneWidget);
+    expect(find.text('위쪽 밀기'), findsOneWidget);
+    expect(find.text('가로 폭 보정'), findsOneWidget);
+    expect(find.text('매수'), findsOneWidget);
+    final dialog = find.byKey(
+      const ValueKey('label-sheet-print-settings-dialog'),
+    );
+    expect(tester.getSize(dialog).height, 354);
+    expect(tester.getTopLeft(find.text('여백')).dy,
+        lessThan(tester.getTopLeft(find.text('출력 조정')).dy));
+    expect(tester.getTopLeft(find.text('출력 조정')).dy,
+        lessThan(tester.getTopLeft(find.text('자동줄간격')).dy));
+    expect(tester.getTopLeft(find.text('자동줄간격')).dy,
+        lessThan(tester.getTopLeft(find.text('발행 프린터')).dy));
+    expect(tester.getTopLeft(find.text('발행 프린터')).dy,
+        lessThan(tester.getTopLeft(find.text('매수')).dy));
+    expect(tester.getCenter(find.text('적용')).dx -
+        tester.getCenter(find.text('취소')).dx, greaterThan(84));
+    expect(tester.getCenter(find.text('발행')).dx -
+        tester.getCenter(find.text('적용')).dx, greaterThan(84));
     expect(find.text('간격조정 없음'), findsOneWidget);
 
     await tester.tap(find.text('간격조정 없음'));
     await tester.pumpAndSettle();
 
-    expect(find.text('80'), findsOneWidget);
+    expect(find.text('80 %'), findsOneWidget);
     await tester.scrollUntilVisible(
-      find.text('300'),
+      find.text('300 %'),
       100,
       scrollable: find.byType(Scrollable).last,
     );
 
-    expect(find.text('300'), findsOneWidget);
-    await tester.tap(find.text('300'));
+    expect(find.text('300 %'), findsOneWidget);
+    await tester.tap(find.text('300 %'));
     await tester.pumpAndSettle();
 
     await tester.tap(_printDialogCloseButtonFinder());
@@ -6425,7 +6447,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Stored Printer'), findsOneWidget);
-    expect(find.text('120'), findsOneWidget);
+    expect(find.text('120 %'), findsOneWidget);
     expect(_editableTextValues(tester), containsAll(['1.5', '2.5', '3.5']));
     expect(_editableTextValues(tester), contains('1'));
   });
@@ -6468,14 +6490,14 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    await tester.tap(find.text('120'));
+    await tester.tap(find.text('120 %'));
     await tester.pumpAndSettle();
     await tester.scrollUntilVisible(
-      find.text('300'),
+      find.text('300 %'),
       100,
       scrollable: find.byType(Scrollable).last,
     );
-    await tester.tap(find.text('300'));
+    await tester.tap(find.text('300 %'));
     await tester.pumpAndSettle();
 
     var prefs = await SharedPreferences.getInstance();
@@ -6486,6 +6508,103 @@ void main() {
 
     prefs = await SharedPreferences.getInstance();
     expect(prefs.getString(labelSheetPreferredPrintAutoSpacingPrefsKey), '300');
+  });
+
+  testWidgets('label sheet print dialog retains adjustments through raster and apply', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues(<String, Object>{
+      labelSheetPreferredPrinterNamePrefsKey: 'Stored Printer',
+      labelSheetPreferredPrintLeftMarginPrefsKey: '1.5',
+      labelSheetPreferredPrintRightMarginPrefsKey: '2.5',
+      labelSheetPreferredPrintTopMarginPrefsKey: '3.5',
+      labelSheetPreferredPrintLeftPushPrefsKey: '-1',
+      labelSheetPreferredPrintTopPushPrefsKey: '2.25',
+      labelSheetPreferredPrintPdfSingleFilePrefsKey: false,
+    });
+    final capture = LabelSheetOutputCaptureController();
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(body: LabelSheetWorkbench(
+        initialWorkbook: FortuneWorkbook(
+          sheets: [FortuneSheet(id: 's1', name: 'Label')],
+        ),
+        outputCaptureController: capture,
+        printerListProvider: () async => const [
+          Printer(url: 'stored', name: 'Stored Printer'),
+        ],
+      )),
+    ));
+    await tester.pump();
+    await tester.pump();
+    final printItem = tester.widget<FortuneSheetApp>(
+      find.byType(FortuneSheetApp),
+    ).settings!.customToolbarItems.singleWhere(
+      (item) => item.key == labelSheetPrintToolbarCommand,
+    );
+    printItem.onClick!(printItem);
+    await tester.pump();
+    await tester.pump();
+    var panel = tester.widget<LabelPrintSettingsPanel>(
+      find.byType(LabelPrintSettingsPanel),
+    );
+    expect(panel.rightMarginController!.text, '2.5');
+    expect(panel.leftPushController!.text, '-1');
+    expect(panel.topPushController!.text, '2.25');
+    Finder input(TextEditingController controller) => find.byWidgetPredicate(
+      (widget) => widget is TextField && widget.controller == controller,
+    );
+    await tester.enterText(input(panel.rightMarginController!), '4');
+    await tester.enterText(input(panel.leftPushController!), '-2.5');
+    await tester.enterText(input(panel.topPushController!), '1.25');
+    await tester.enterText(input(panel.copiesController!), '3');
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString(labelSheetPreferredPrintRightMarginPrefsKey), '2.5');
+    final options = capture.debugPrintOptions!;
+    expect(options.rightMarginMm, 4);
+    expect(options.leftPushMm, -2.5);
+    expect(options.topPushMm, 1.25);
+    expect(options.copies, 3);
+    final page = prepareLabelSheetWindowsDriverPage(
+      pngBytes: imglib.encodePng(
+        imglib.Image(width: 600, height: 400)..clear(imglib.ColorRgb8(0, 0, 0)),
+      ),
+      metrics: const LabelSheetPrintPageMetrics(
+        labelWidthMm: 60, labelHeightMm: 40, dpi: 254,
+      ),
+      options: options,
+    );
+    int channel(int x, int y) => page.bgraBytes[(y * page.width + x) * 4];
+    expect(page.width, 600);
+    expect(page.height, 400);
+    expect(channel(0, 47), 255);
+    expect(channel(0, 48), 0);
+    expect(channel(559, 48), 0);
+    expect(channel(560, 48), 255);
+    await tester.tap(find.text('적용'));
+    await tester.pump();
+    expect(prefs.getString(labelSheetPreferredPrintRightMarginPrefsKey), '4');
+    expect(prefs.getString(labelSheetPreferredPrintLeftPushPrefsKey), '-2.5');
+    expect(prefs.getString(labelSheetPreferredPrintTopPushPrefsKey), '1.25');
+    expect(prefs.getBool(labelSheetPreferredPrintPdfSingleFilePrefsKey), isFalse);
+    await tester.tap(find.text('취소'));
+    await tester.pump();
+    printItem.onClick!(printItem);
+    await tester.pump();
+    await tester.pump();
+    panel = tester.widget<LabelPrintSettingsPanel>(
+      find.byType(LabelPrintSettingsPanel),
+    );
+    expect(panel.rightMarginController!.text, '4');
+    expect(panel.leftPushController!.text, '-2.5');
+    expect(panel.topPushController!.text, '1.25');
+    expect(panel.copiesController!.text, '1');
+    await tester.enterText(input(panel.rightMarginController!), '-1');
+    await tester.tap(find.text('적용'));
+    await tester.pump();
+    expect(find.text('프린터 및 출력 설정의 입력값을 확인해 주세요.'), findsOneWidget);
+    expect(prefs.getString(labelSheetPreferredPrintRightMarginPrefsKey), '4');
+    await tester.tap(find.text('취소'));
+    await tester.pump();
   });
 
   testWidgets('label sheet print dialog waits for lifecycle callback', (

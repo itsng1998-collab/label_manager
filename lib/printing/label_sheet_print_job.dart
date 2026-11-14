@@ -382,7 +382,10 @@ FortuneSheet _labelSheetWithOutputTextLayout({
 LabelSheetPrintOptions labelSheetPrintOptionsFromInput({
   required String copies,
   required String leftMarginMm,
+  String rightMarginMm = '0',
   required String topMarginMm,
+  String leftPushMm = '0',
+  String topPushMm = '0',
   required String extraAreaMm,
   String widthAppendMm = '0',
   required String autoSpacing,
@@ -391,10 +394,22 @@ LabelSheetPrintOptions labelSheetPrintOptionsFromInput({
   double nonNegativeDouble(String value) =>
       math.max(0, double.tryParse(value.trim()) ?? 0);
 
+  final right = double.tryParse(rightMarginMm.trim());
+  final leftPush = double.tryParse(leftPushMm.trim());
+  final topPush = double.tryParse(topPushMm.trim());
+  if (right == null || !right.isFinite || right < 0 ||
+      leftPush == null || !leftPush.isFinite ||
+      topPush == null || !topPush.isFinite) {
+    throw const FormatException('오른쪽 여백 및 밀기 값을 확인해 주세요.');
+  }
+
   return LabelSheetPrintOptions(
     copies: math.max(1, int.tryParse(copies.trim()) ?? 1),
     leftMarginMm: nonNegativeDouble(leftMarginMm),
+    rightMarginMm: right,
     topMarginMm: nonNegativeDouble(topMarginMm),
+    leftPushMm: leftPush,
+    topPushMm: topPush,
     extraAreaMm: nonNegativeDouble(extraAreaMm),
     widthAppendMm: nonNegativeDouble(widthAppendMm),
     autoSpacingPercent: autoSpacing == 'none'
