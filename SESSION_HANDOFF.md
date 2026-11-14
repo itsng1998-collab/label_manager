@@ -1,5 +1,15 @@
 # SESSION HANDOFF
 
+## 완료: Windows 한국어 추가 글꼴 설치 전제조건 (1.9.2)
+- 사용자 승인: 굴림을 다른 글꼴로 바꾸거나 파일을 재배포하지 않고, 설치 시 확인하여 없을 때만 동의/UAC 후 Windows 공식 한국어 추가 글꼴 설치.
+- ISS에 앱과 동일한 Windows Fonts의 gulim.ttc 존재/비어 있지 않음 검사, native DISM의 Language.Fonts.Kore 기능 설치 및 재확인 추가 완료. 기존 ODBC 오프라인 MSI 흐름과 사용자별 비승격 앱 설치는 유지. 글꼴 누락 시 Windows Update/회사 정책·인터넷 필요 가능성을 사전 고지.
+- 취소/실패/설치 후 글꼴 미확인/무인 설치 누락은 차단하고 로그·수동 설치 안내, 재부팅 필요 시 앱 자동실행 차단을 공통 처리. Inno7 native 경로 변환/6 Sysnative 접근 및 WOW64 상태 복원 처리.
+- 최종 PS7/5.1 각각59개 배포 검사 및 production Pascal의 글꼴 누락/빈파일/설치 후 미반영/취소/실패/로그폴더 실패/3010/1641·ODBC 조합 분기 모두 통과. Inno7.1.1 실제 컴파일 및 native cmd의 AMD64 실행도 확인(승격/시스템 변경 없음). Inno6 전용 분기는 API 기준 반영했으나 실제6 컴파일러 검증은 하지 않음.
+- 실제 Windows x64 Release build 성공·EXE FileVersion/ProductVersion1.9.2·CRT/bundle 검증, 실제 Inno 패키징 및 ZIP 내 단일EXE/크기/바이트 일치·SHA256 재확인. `installer\Setup_LabelManager_v1.9.2.exe`·ZIP·SHA256 생성. ZIP SHA256: `6C7AD0F21395F403B1DC94108E34C67B68191B8B61AF1CCF47748BF825EA1119`.
+- 1.9.1→1.9.2 PATCH(설치 전제조건 보완, 앱 출력/DB/API/기존 글꼴 불변). 관련5파일 분리 커밋 예정·push 없음. 기존 app.dart/lock4개 변경 보존·제외.
+- 다음 사용자 확인: 글꼴 없는 일반 Windows에서1.9.2 설치→글꼴 동의/UAC→Windows Update/정책에 따른 기능 설치→굴림 재확인→앱 로그인/GoDEX 출력. 글꼴이 있으면 설치/교체 없이 통과해야 함. 실제 클린PC의 승격·Windows 기능 설치/ARM64 기기/프린터 출력은 별도 검증 필요.
+- 공유 개발 PC의 실제 글꼴/ODBC 설치·제거, Windows Update 정책 변경, 운영 DB 접속·실물 출력은 하지 않음.
+
 ## 완료: 설치 대상 PC의 ODBC 누락 보완 (1.9.1)
 - 제출 이미지의 앱 버전은1.8.22·서버 접속 실패 일반 메시지만 표시되어 실제 원인은 로그 없이 확정할 수 없음. 현재 ISS에는 ODBC 검사·설치가 없고 앱은 x64 ODBC Driver18 우선/IM002일 때17 fallback을 사용함.
 - 사용자 확정: 앱의 사용자별 비승격 설치 유지, ODBC가 없을 때만 별도 관리자 승인(UAC), Microsoft 설치 파일을 설치 프로그램에 동봉하여 대상 PC 다운로드 없이 설치.

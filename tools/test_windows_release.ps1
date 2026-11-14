@@ -162,7 +162,7 @@ $global:LASTEXITCODE = 0
     }
     # Execute production Pascal decisions with native side effects replaced.
     $runtimeCode = $iss.Substring($iss.IndexOf('[Code]') + '[Code]'.Length)
-    foreach ($name in @('RegQueryStringValue', 'RegKeyExists', 'FileExists', 'ExtractTemporaryFile',
+    foreach ($name in @('RegQueryStringValue', 'RegKeyExists', 'FileExists', 'FileSize64', 'ExtractTemporaryFile',
         'GetSHA256OfFile', 'ForceDirectories', 'ShellExec', 'SuppressibleMsgBox', 'WizardSilent', 'IsArm64')) {
         $runtimeCode = $runtimeCode -replace ("\b$name\b"), "Fixture$name"
     }
@@ -172,7 +172,7 @@ $global:LASTEXITCODE = 0
         ForEach-Object { $_.Value }) -join "`n"
     $harness = $fixtureDefines + "`n" + @'
 [Setup]
-AppName=ODBC prerequisite decision fixture
+AppName=Installer prerequisite decision fixture
 AppVersion=1.0
 PrivilegesRequired=lowest
 CreateAppDir=no
@@ -183,7 +183,10 @@ WizardStyle=modern
 var
   FixtureDriver, FixtureExitCode, FixtureCalls, FixturePromptResult: Integer;
   FixtureDllExists, FixtureExecOk, FixtureRegister, FixtureSilent, FixtureArm, FixtureFailed: Boolean;
-  FixtureHash, FixtureParams: String;
+  FixtureFontPresent, FixtureFontExecOk, FixtureFontRegister, FixtureDismExists, FixtureLogDirOk: Boolean;
+  FixtureFontCalls, FixtureFontExitCode: Integer;
+  FixtureFontSize: Int64;
+  FixtureHash, FixtureParams, FixtureFontPrompt: String;
 '@ + "`n" + $runtimeCode.Substring(0, $split) + @'
 procedure CheckFixture(Condition: Boolean; const Description: String);
 begin
@@ -196,7 +199,11 @@ begin
   FixturePromptResult := IDOK; FixtureDllExists := True;
   FixtureExecOk := True; FixtureRegister := True; FixtureSilent := False;
   FixtureArm := False; FixtureHash := '{#OdbcX64SHA256}';
-  OdbcRestartRequired := False;
+  FixtureFontPresent := True; FixtureFontSize := 1; FixtureDismExists := True;
+  FixtureLogDirOk := True;
+  FixtureFontExecOk := True; FixtureFontRegister := True;
+  FixtureFontCalls := 0; FixtureFontExitCode := 0; FixtureFontPrompt := '';
+  PrerequisiteRestartRequired := False;
 end;
 function FixtureRegKeyExists(Root: Integer; const Key: String): Boolean;
 begin
@@ -216,35 +223,66 @@ begin
   else Value := 'Installed';
 end;
 function FixtureFileExists(const Name: String): Boolean;
-begin Result := FixtureDllExists or (Pos('fixture-driver-17.dll', Name) > 0); end;
+begin
+  if CompareText(ExtractFileName(Name), 'Dism.exe') = 0 then Result := FixtureDismExists
+  else Result := FixtureDllExists or (Pos('fixture-driver-17.dll', Name) > 0);
+end;
+function FixtureFileSize64(const Name: String; var Size: Int64): Boolean;
+begin
+  CheckFixture(CompareText(Name, ExpandConstant('{win}\Fonts\gulim.ttc')) = 0,
+    'font probe matches application Windows Fonts path');
+  Size := FixtureFontSize; Result := FixtureFontPresent;
+end;
 procedure FixtureExtractTemporaryFile(const Name: String);
 begin end;
 function FixtureGetSHA256OfFile(const Name: String): String;
 begin Result := FixtureHash; end;
 function FixtureForceDirectories(const Name: String): Boolean;
-begin Result := True; end;
+begin Result := FixtureLogDirOk; end;
 function FixtureWizardSilent: Boolean;
 begin Result := FixtureSilent; end;
 function FixtureIsArm64: Boolean;
 begin Result := FixtureArm; end;
 function FixtureSuppressibleMsgBox(const Text: String; Typ: TMsgBoxType; Buttons, DefaultResult: Integer): Integer;
-begin Result := FixturePromptResult; end;
+begin
+  if Pos('한국어 추가 글꼴', Text) > 0 then FixtureFontPrompt := Text;
+  Result := FixturePromptResult;
+end;
 function FixtureShellExec(const Verb, FileName, Params, WorkingDir: String;
   ShowCmd: Integer; Wait: TExecWait; var Code: Integer): Boolean;
 begin
   FixtureCalls := FixtureCalls + 1; FixtureParams := Params;
   CheckFixture((Verb = 'runas') and (Wait = ewWaitUntilTerminated), 'elevation only for prerequisite and wait');
-  Result := FixtureExecOk; Code := FixtureExitCode;
-  if Result and FixtureRegister and ((Code = 0) or (Code = 3010)) then FixtureDriver := 18;
+  if CompareText(ExtractFileName(FileName), 'Dism.exe') = 0 then
+  begin
+    FixtureFontCalls := FixtureFontCalls + 1;
+    Result := FixtureFontExecOk; Code := FixtureFontExitCode;
+    if Result and FixtureFontRegister and ((Code = 0) or (Code = 3010)) then
+    begin FixtureFontPresent := True; FixtureFontSize := 1; end;
+  end
+  else
+  begin
+    Result := FixtureExecOk; Code := FixtureExitCode;
+    if Result and FixtureRegister and ((Code = 0) or (Code = 3010)) then FixtureDriver := 18;
+  end;
 end;
 '@ + "`n" + $runtimeCode.Substring($split) + @'
 function InitializeSetup: Boolean;
 var
   Restart: Boolean;
-  ErrorText: String;
+  ErrorText, ArchitecturePath: String;
+  NativeArchitecture: AnsiString;
+  NativeExitCode: Integer;
 begin
   Result := False;
   try
+    ArchitecturePath := ExpandConstant('{tmp}\native_tool_arch.txt');
+    CheckFixture(ShellExec('', NativeSystemExecutable('cmd.exe'),
+      '/d /c echo %PROCESSOR_ARCHITECTURE% > "' + ArchitecturePath + '"',
+      '', SW_HIDE, ewWaitUntilTerminated, NativeExitCode), 'native system tool path launches without elevation');
+    CheckFixture((NativeExitCode = 0) and LoadStringFromFile(ArchitecturePath, NativeArchitecture) and
+      ((Trim(NativeArchitecture) = 'AMD64') or (Trim(NativeArchitecture) = 'ARM64')),
+      'system tool path resolves native 64-bit executable');
     ResetFixture; FixtureDriver := 18;
     ErrorText := PrepareToInstall(Restart);
     CheckFixture((ErrorText = '') and (FixtureCalls = 0), 'existing Driver 18 reused');
@@ -286,7 +324,64 @@ begin
     ResetFixture; FixtureExitCode := 1641; Restart := False;
     ErrorText := PrepareToInstall(Restart);
     CheckFixture((ErrorText <> '') and Restart, 'restart-initiated MSI cannot continue install');
-    if not FixtureFailed then Log('ODBC_PREREQUISITE_FIXTURES_OK');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and (FixtureCalls = 1) and (FixtureFontCalls = 1) and
+      (Pos('/Online /Add-Capability /CapabilityName:Language.Fonts.Kore~~~und-KORE~0.0.1.0', FixtureParams) > 0) and
+      (Pos('/NoRestart', FixtureParams) > 0) and
+      (Pos('/LogPath:', FixtureParams) > 0) and (Pos('/LimitAccess', FixtureParams) = 0) and
+      (Pos('Windows Update', FixtureFontPrompt) > 0),
+      'missing Gulim uses only official font capability with consent and no forced restart');
+    ResetFixture; FixtureDriver := 18; FixtureFontSize := 0;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and (FixtureFontCalls = 1), 'empty Gulim file requires font repair');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False; FixtureSilent := True;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (FixtureCalls = 0), 'missing Gulim blocks silent installation');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False; FixturePromptResult := IDCANCEL;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (FixtureCalls = 0), 'font consent cancellation blocks installation');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False; FixtureDismExists := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (FixtureCalls = 0), 'missing native DISM blocks installation');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False; FixtureLogDirOk := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (FixtureCalls = 0), 'font log directory failure blocks installation before elevation');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False;
+    FixtureFontExecOk := False; FixtureFontExitCode := 1223;
+    CheckFixture(PrepareToInstall(Restart) <> '', 'font UAC cancellation blocks installation');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False; FixtureFontExitCode := -2146498529;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (Pos('-2146498529', ErrorText) > 0) and
+      (Pos('Windows Update', ErrorText) > 0) and (Pos('korean_fonts_', ErrorText) > 0),
+      'font servicing failure reports code, update guidance and persistent log');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False; FixtureFontRegister := False;
+    CheckFixture(PrepareToInstall(Restart) <> '', 'DISM zero without actual Gulim file is rejected');
+    ResetFixture; FixtureDriver := 18; FixtureFontSize := 0; FixtureFontRegister := False;
+    CheckFixture(PrepareToInstall(Restart) <> '', 'DISM zero with empty Gulim file is rejected');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False; FixtureFontExitCode := 3010;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and NeedRestart and not CanLaunchApplication,
+      'font restart-required success suppresses app launch');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False;
+    FixtureFontExitCode := 3010; FixtureFontRegister := False; Restart := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and Restart, 'font pending restart without file blocks installation');
+    ResetFixture; FixtureDriver := 18; FixtureFontPresent := False; FixtureFontExitCode := 1641; Restart := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and Restart, 'font restart-initiated cannot continue installation');
+    ResetFixture; FixtureFontPresent := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and (FixtureCalls = 2) and (FixtureFontCalls = 1) and HasCompatibleOdbcDriver,
+      'missing driver and font both installed in order');
+    ResetFixture; FixtureFontPresent := False; FixtureExitCode := 1602;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (FixtureFontCalls = 0), 'ODBC failure does not start font installation');
+    ResetFixture; FixtureFontPresent := False; FixtureExitCode := 3010; FixtureFontExitCode := 5; Restart := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and Restart and NeedRestart and not CanLaunchApplication,
+      'font failure preserves earlier ODBC restart requirement');
+    if not FixtureFailed then Log('INSTALLER_PREREQUISITE_FIXTURES_OK');
   except
     Log('FIXTURE_EXCEPTION: ' + GetExceptionMessage);
   end;
@@ -295,13 +390,13 @@ end;
     $harnessPath = Join-Path $temp 'odbc_fixture.iss'
     [System.IO.File]::WriteAllText($harnessPath, $harness, $utf8)
     $compileOutput = & $IsccPath /Q "/O$temp" $harnessPath 2>&1 | Out-String
-    Assert-Test ($LASTEXITCODE -eq 0) "ODBC production decision harness compiles ($($compileOutput.Trim()))"
+    Assert-Test ($LASTEXITCODE -eq 0) "ODBC and font production decision harness compiles ($($compileOutput.Trim()))"
     $runtimeLog = Join-Path $temp 'odbc_fixture.log'
     $fixture = Start-Process -FilePath (Join-Path $temp 'odbc_fixture.exe') -ArgumentList @(
         '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/LOG="{0}"' -f $runtimeLog)) -Wait -PassThru
     $runtimeOutput = Get-Content -LiteralPath $runtimeLog -Raw
-    Assert-Test ($fixture.ExitCode -eq 1 -and $runtimeOutput -match 'ODBC_PREREQUISITE_FIXTURES_OK' -and
-        $runtimeOutput -notmatch 'FAIL:|FIXTURE_EXCEPTION:') "ODBC prerequisite decisions pass without app/driver installation ($runtimeOutput)"
+    Assert-Test ($fixture.ExitCode -eq 1 -and $runtimeOutput -match 'INSTALLER_PREREQUISITE_FIXTURES_OK' -and
+        $runtimeOutput -notmatch 'FAIL:|FIXTURE_EXCEPTION:') "ODBC and font prerequisite decisions pass without app/driver/font installation ($runtimeOutput)"
     Remove-Item (Join-Path $release 'vcruntime140.dll')
     try {
         $ErrorActionPreference = 'Continue'

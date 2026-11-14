@@ -72,7 +72,7 @@ Filename: "{app}\{#EAppName}"; \
 
 [Code]
 var
-  OdbcRestartRequired: Boolean;
+  PrerequisiteRestartRequired: Boolean;
 
 function RegisteredOdbcDriverExists(const DriverName: String): Boolean;
 var
@@ -110,15 +110,34 @@ end;
 
 function CanLaunchApplication: Boolean;
 begin
-  Result := not OdbcRestartRequired;
+  Result := not PrerequisiteRestartRequired;
 end;
 
 function NeedRestart: Boolean;
 begin
-  Result := OdbcRestartRequired;
+  Result := PrerequisiteRestartRequired;
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function HasKoreanFonts: Boolean;
+var
+  FontSize: Int64;
+begin
+  FontSize := 0;
+  Result := FileSize64(ExpandConstant('{win}\Fonts\gulim.ttc'), FontSize) and
+    (FontSize > 0);
+end;
+
+function NativeSystemExecutable(const FileName: String): String;
+begin
+#if Ver >= EncodeVer(7, 0, 0)
+  Result := PathConvertSuperToNormal(ApplyPathRedirRulesForCurrentProcess(True,
+    ExpandConstant('{sys}\') + FileName));
+#else
+  Result := ExpandConstant('{sysnative}\') + FileName;
+#endif
+end;
+
+function PrepareOdbcDriver(var NeedsRestart: Boolean): String;
 var
   PackageName, ExpectedHash, PackagePath, LogDir, LogPath: String;
   ExitCode: Integer;
@@ -176,10 +195,90 @@ begin
     Exit;
   end;
   Log(Format('ODBC installer exit code=%d; log=%s', [ExitCode, LogPath]));
-  OdbcRestartRequired := OdbcRestartRequired or (ExitCode = 3010) or (ExitCode = 1641);
+  PrerequisiteRestartRequired := PrerequisiteRestartRequired or
+    (ExitCode = 3010) or (ExitCode = 1641);
   if ((ExitCode <> 0) and (ExitCode <> 3010)) or not HasCompatibleOdbcDriver then
   begin
-    NeedsRestart := OdbcRestartRequired;
+    NeedsRestart := PrerequisiteRestartRequired;
     Result := Format('ODBC 설치를 완료하지 못했습니다 (코드 %d). 재부팅이 필요하면 재부팅 후 다시 실행하세요. 로그: %s', [ExitCode, LogPath]);
   end;
+end;
+
+function PrepareKoreanFonts: String;
+var
+  DismPath, LogDir, LogPath: String;
+  ExitCode: Integer;
+#if Ver < EncodeVer(7, 0, 0)
+  PreviousRedirection: Boolean;
+#endif
+begin
+  Result := '';
+  if HasKoreanFonts then
+  begin
+    Log('Windows Gulim font already available; skipping supplemental font installation.');
+    Exit;
+  end;
+  if WizardSilent then
+  begin
+    Result := '라벨 출력에 필요한 굴림 글꼴이 없습니다. 일반 설치 모드에서 관리자 승인 후 Windows 한국어 추가 글꼴을 설치한 뒤 무인 설치를 다시 실행하세요.';
+    Exit;
+  end;
+  DismPath := NativeSystemExecutable('Dism.exe');
+#if Ver < EncodeVer(7, 0, 0)
+  { Sysnative is available only while WOW64 redirection is enabled. }
+  PreviousRedirection := EnableFsRedirection(True);
+  try
+#endif
+  if not FileExists(DismPath) then
+  begin
+    Result := 'Windows 한국어 추가 글꼴 설치 도구를 찾을 수 없습니다: ' + DismPath;
+    Exit;
+  end;
+  if SuppressibleMsgBox(
+    '라벨 출력에 필요한 굴림 글꼴이 없거나 비어 있습니다.' + #13#10 +
+    '관리자 승인 후 Windows 공식 기능인 한국어 추가 글꼴을 설치합니다.' + #13#10 +
+    'Windows Update에서 다운로드할 수 있도록 인터넷 연결이 필요할 수 있으며, 회사 업데이트 정책에 따라 설치가 제한될 수 있습니다.' + #13#10 +
+    '기존 글꼴을 다른 글꼴로 대체하거나 Windows 표시 언어를 변경하지 않습니다.' + #13#10 +
+    '설치를 취소하거나 글꼴이 준비되지 않으면 라벨매니저 설치도 진행하지 않습니다.',
+    mbConfirmation, MB_OKCANCEL, IDCANCEL) <> IDOK then
+  begin
+    Result := 'Windows 한국어 추가 글꼴 설치를 취소했습니다.';
+    Exit;
+  end;
+  LogDir := ExpandConstant('{localappdata}\Label Manager\InstallerLogs');
+  if not ForceDirectories(LogDir) then
+  begin
+    Result := '한국어 추가 글꼴 설치 로그 폴더를 만들 수 없습니다: ' + LogDir;
+    Exit;
+  end;
+  LogPath := LogDir + '\korean_fonts_' +
+    GetDateTimeString('yyyymmdd_hhnnss', '-', ':') + '.log';
+  if not ShellExec('runas', DismPath,
+    '/Online /Add-Capability /CapabilityName:Language.Fonts.Kore~~~und-KORE~0.0.1.0 ' +
+    '/NoRestart /LogPath:"' + LogPath + '"',
+    '', SW_SHOWNORMAL, ewWaitUntilTerminated, ExitCode) then
+  begin
+    Result := Format('한국어 추가 글꼴 설치 관리자 승인이 취소되었거나 실행에 실패했습니다 (코드 %d).', [ExitCode]);
+    Exit;
+  end;
+  Log(Format('Korean supplemental fonts DISM exit code=%d; log=%s', [ExitCode, LogPath]));
+  PrerequisiteRestartRequired := PrerequisiteRestartRequired or
+    (ExitCode = 3010) or (ExitCode = 1641);
+  if ((ExitCode <> 0) and (ExitCode <> 3010)) or not HasKoreanFonts then
+    Result := Format(
+      'Windows 한국어 추가 글꼴 설치 후 굴림 글꼴을 확인하지 못했거나 설치에 실패했습니다 (코드 %d).' + #13#10 +
+      '인터넷 연결 및 Windows Update/회사 업데이트 정책을 확인하세요. Windows 설정의 선택적 기능에서 한국어 추가 글꼴을 설치할 수도 있습니다.' + #13#10 +
+      '재부팅이 필요하면 재부팅 후 설치 프로그램을 다시 실행하세요. 로그: %s', [ExitCode, LogPath]);
+#if Ver < EncodeVer(7, 0, 0)
+  finally
+    EnableFsRedirection(PreviousRedirection);
+  end;
+#endif
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := PrepareOdbcDriver(NeedsRestart);
+  if Result = '' then Result := PrepareKoreanFonts;
+  if (Result <> '') and PrerequisiteRestartRequired then NeedsRestart := True;
 end;
