@@ -5,7 +5,7 @@ import 'package:label_manager/database/dao.dart';
 import 'package:label_manager/utils/regression_debug_log.dart';
 
 class AdminCopyDAO extends DAO {
-  static const String _columnNames = '''
+  static const String copyColumnNames = '''
     RICH_LABELSIZE_ID, RICH_COLUMN_NAME, RICH_KEYWORD,
     RICH_COLUMN_ORDER, RICH_TYPE, RICH_WIDTH, RICH_HEIGHT,
     RICH_BARCODE_TYPE, RICH_USE_BARCODE_CHECKDIGIT,
@@ -23,7 +23,7 @@ class AdminCopyDAO extends DAO {
     RICH_AUTO_INC_UPDATE, RICH_USE_DATERANGE, RICH_DATERANGE
   ''';
 
-  static const String _sourceColumnValues = '''
+  static const String copySourceColumnValues = '''
     C.RICH_COLUMN_NAME, C.RICH_KEYWORD,
     C.RICH_COLUMN_ORDER, C.RICH_TYPE, C.RICH_WIDTH, C.RICH_HEIGHT,
     C.RICH_BARCODE_TYPE, C.RICH_USE_BARCODE_CHECKDIGIT,
@@ -41,7 +41,7 @@ class AdminCopyDAO extends DAO {
     C.RICH_AUTO_INC_UPDATE, C.RICH_USE_DATERANGE, C.RICH_DATERANGE
   ''';
 
-  static const String _copyLabelSizeValues = '''
+  static const String copyLabelSizeValues = '''
     T.RICH_FORM_WIDTH=S.RICH_FORM_WIDTH,
     T.RICH_FORM_HEIGHT=S.RICH_FORM_HEIGHT,
     T.RICH_FORM_SHEET=COALESCE(NULLIF(S.RICH_FORM_SHEET, ''), S.RICH_FORM_DATA),
@@ -247,14 +247,14 @@ class AdminCopyDAO extends DAO {
        WHERE RICH_LABELSIZE_ID=@targetLabelSizeId;
     END;
 
-    UPDATE T SET $_copyLabelSizeValues
+    UPDATE T SET $copyLabelSizeValues
       FROM BM_RICH_LABELSIZE_FORM T
       INNER JOIN BM_RICH_LABELSIZE_FORM S
         ON S.RICH_LABELSIZE_ID=@sourceLabelSizeId
      WHERE T.RICH_LABELSIZE_ID=@targetLabelSizeId;
 
-    INSERT INTO BM_RICH_COLUMN ($_columnNames)
-    SELECT @targetLabelSizeId, $_sourceColumnValues
+    INSERT INTO BM_RICH_COLUMN ($copyColumnNames)
+    SELECT @targetLabelSizeId, $copySourceColumnValues
       FROM BM_RICH_COLUMN C
      WHERE C.RICH_LABELSIZE_ID=@sourceLabelSizeId;
 
@@ -312,14 +312,14 @@ class AdminCopyDAO extends DAO {
       SET @RowNo+=1;
     END;
 
-    UPDATE T SET $_copyLabelSizeValues
+    UPDATE T SET $copyLabelSizeValues
       FROM BM_RICH_LABELSIZE_FORM T
       INNER JOIN @SizeMap M ON M.TARGET_LABELSIZE_ID=T.RICH_LABELSIZE_ID
       INNER JOIN BM_RICH_LABELSIZE_FORM S
         ON S.RICH_LABELSIZE_ID=M.SOURCE_LABELSIZE_ID;
 
-    INSERT INTO BM_RICH_COLUMN ($_columnNames)
-    SELECT M.TARGET_LABELSIZE_ID, $_sourceColumnValues
+    INSERT INTO BM_RICH_COLUMN ($copyColumnNames)
+    SELECT M.TARGET_LABELSIZE_ID, $copySourceColumnValues
       FROM @SizeMap M
       INNER JOIN BM_RICH_COLUMN C
         ON C.RICH_LABELSIZE_ID=M.SOURCE_LABELSIZE_ID;

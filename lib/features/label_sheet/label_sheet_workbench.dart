@@ -717,6 +717,7 @@ class LabelSheetWorkbench extends StatefulWidget {
     this.onInitialLoadComplete,
     this.onGridRectChanged,
     this.onBeforeSheetDialog,
+    this.onLoadCommonLabel,
     this.onSheetDialogClosed,
     this.printerListProvider,
     this.barcodeRenderer,
@@ -773,6 +774,7 @@ class LabelSheetWorkbench extends StatefulWidget {
   final VoidCallback? onInitialLoadComplete;
   final ValueChanged<ui.Rect>? onGridRectChanged;
   final FutureOr<void> Function()? onBeforeSheetDialog;
+  final FutureOr<void> Function()? onLoadCommonLabel;
   final VoidCallback? onSheetDialogClosed;
   final LabelPrinterListProvider? printerListProvider;
   final FortuneBarcodeRenderer? barcodeRenderer;
@@ -1178,6 +1180,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
     onImportLabelImage: _handleImportLabelImage,
     onSave: _handleSave,
     onImportLabelFile: _handleImportLabelFile,
+    onLoadCommonLabel: _handleLoadCommonLabel,
     onInsertNutritionTable: _handleInsertNutritionTable,
     onExportLabelFile: _handleExportLabelFile,
     contextMenuDisabledItemsBuilder: _labelFileContextMenuDisabledItems,
@@ -2800,9 +2803,24 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   }
 
   Set<String> _labelFileContextMenuDisabledItems() {
-    return labelSheetWorkbookHasSaveContent(_currentWorkbookForLabelFile())
-        ? const <String>{}
-        : const <String>{fortuneContextExportLabelFileCommand};
+    return {
+      if (!labelSheetWorkbookHasSaveContent(_currentWorkbookForLabelFile()))
+        fortuneContextExportLabelFileCommand,
+      if (widget.onLoadCommonLabel == null || !widget.canEditObjects ||
+          _isDirty || _controller.projectedCanonicalChange ||
+          _controller.barcodePropertyRenderPending || _nutritionTableInsertBusy)
+        fortuneContextLoadCommonLabelCommand,
+    };
+  }
+
+  Future<void> _handleLoadCommonLabel() async {
+    if (_labelFileContextMenuDisabledItems().contains(fortuneContextLoadCommonLabelCommand)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('미저장 편집을 저장하거나 취소한 뒤 공용 라벨을 불러오세요.')),
+      );
+      return;
+    }
+    await widget.onLoadCommonLabel!();
   }
 
   Future<void> _handleExportLabelFile() async {

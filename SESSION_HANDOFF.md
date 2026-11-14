@@ -1,5 +1,17 @@
 # SESSION HANDOFF
 
+## 완료: 공용 라벨 불러오기 (1.8.43, 커밋 대기)
+- 제출1.8.22 메뉴는 표시되지만 labelSheetSettings에 load-common-label command handler가 없음.
+- 레거시 CommonCopyDlg.cpp 확인: 현재 거래처 브랜드/사이즈 선택, 대상 키워드/품목 존재 시 차단, 양식+키워드 신규삽입. 사용자 확정: 같은 거래처 전체브랜드 원본 허용·품목있는대상 차단. 대상 이름/소속 유지, 크기/양식/설정/키워드·보조설정/GS1 관계 신규ID로 복사.
+- 기존 관리자복사 필드목록 재사용 + 전용 원자적 transaction/소유권·빈대상·동시변경 잠금 검증 구현. OUTPUT INSERTED로 명시적ID map, 양식/설정/키워드38필드·필수/최소설정(특수항목포함)/GS1 info+관계 신규ID로 복사. UI 미저장시트/품목·저장중 차단, 완료 후 전체 세션 reload. commit결과불명 재시도 차단·완료후reload오류 별도표시.
+- focused import10+관리자복사6 =16/16 통과. analyzer 첫warning1/신규lint4 수정. 실제schema SHOWPLAN 컴파일전용1/1 통과(SELECT probe로 실행계획상태검증 후 직접SQL 제출·OFF finally/후속SELECT1 성공). 준비문 제출은 SHOWPLAN 결과가0행이므로 테스트만 상수ID직접제출로 변경; production파라미터계약 변경없음.
+- source/target 날짜옵션 미사용 상태여도 사용자문자열·서식이 있으면 빈대상으로 보지 않음. sys.defaults 읽기전용확인: 날짜타입기본0/문자열기본NULL. GS1 relation 두ID만존재·view는 GS1_NEED_FNC1순 집계확인, AI설정+새ID관계 보존. SQL 실제실행/운영데이터복사/DDL/실물인쇄 없음.
+- 1.8.42→1.8.43 PATCH(기존 미구현메뉴의 국소동작 구현·저장/DB/API 호환 유지). README 사용방법/차단조건/ID복사/검증한계 반영.
+- import/manage/column-save/sheet-save-content/admin-copy/transaction **84/84(native compile1포함)** 통과, 기존 우클릭menu UI2/2 통과. 변경9Dart analyze 오류/경고0, Material deprecated info7만 존재(기존SDK/앱패턴 유지·자동fix/material_ui 전환 없음). git diff --check 통과.
+- Windows Debug build/최종재빌드 성공, exe ProductVersion/FileVersion1.8.43 확인. 최종원본이름 정식String타입 유지 후 import11/11(native에서 원본목록SQL+복사SQL 모두SHOWPLAN검증) 및 변경2Dart analyze/공백검사 재통과. 총관련86개 통과(중복재실행 별도집계 안함). 관련12파일 커밋 대기, push 없음.
+- 실제 사용자 복사/로그인·발행/실물인쇄 미실행. 다음: 비어있는대상→우클릭 불러오기→같은거래처 원본선택→복사→양식/사용항목/GS1 속성 확인; 기존대상은 차단 확인.
+- app.dart/lock4개는 보존·제외.
+
 ## 완료: ODBC 결과 읽기 HY009 오류 (1.8.42)
 - 최신1.8.41 로그의 DB 연결은130/174ms 성공, 이후 readOdbcCell 길이조회에서 HY009 발생. 현재TCP도24ms 성공. 서버접속 장애가 아니라 NULL TargetValuePtr/BufferLength0 probe의 Driver Manager 오류.
 - 사용자 승인: 앱 동작 보존하며 수정. NULL/빈셀 fast path·한글/긴값/바이너리·형변환/연결상태 보존, native 읽기전용 상수 SELECT로 재현/수정 검증 예정. 운영 테이블 조회·변경/인쇄 없음.

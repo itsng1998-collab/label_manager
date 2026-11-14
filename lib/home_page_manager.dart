@@ -52,6 +52,8 @@ import 'package:label_manager/features/label_column/domain/special_keyword.dart'
 import 'package:label_manager/features/last_connect/data/last_connect_dao.dart';
 import 'package:label_manager/features/brand/data/brand_dao.dart';
 import 'package:label_manager/features/brand/domain/brand.dart';
+import 'package:label_manager/features/label_sheet/data/common_label_import_dao.dart';
+import 'package:label_manager/features/label_sheet/presentation/common_label_import_dialog.dart';
 import 'package:label_manager/features/label_column/data/column_dao.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_text_template.dart';
@@ -612,6 +614,7 @@ class _HomePageManagerState extends State<HomePageManager> {
   bool _autoItemUpdateCommandBusy = false;
   bool _commonLabelSheetDirty = false;
   bool _labelColumnEditCommandBusy = false;
+  bool _commonLabelImportOpened = false;
   int _itemManagerQueryDepth = 0;
   final ItemElementCommitQueue _itemElementCommitQueue =
       ItemElementCommitQueue();
@@ -3266,6 +3269,92 @@ class _HomePageManagerState extends State<HomePageManager> {
     debugLog('labelSettings overlay inserted mounted=${entry.mounted}');
   }
 
+  Future<void> _openCommonLabelImportDialog() async {
+    if (_commonLabelImportOpened) return;
+    final target = _effectiveLabelSize;
+    final customerId = Customer.instance?.customerId;
+    if (target == null || customerId == null ||
+        !labelColumnEditAllowed(
+          hasLabelSize: true,
+          hasCustomer: true,
+          canEdit: User.instance?.canEdit == true,
+          itemDraftCommandBusy: _itemDraftCommandBusy,
+          labelColumnEditCommandBusy: _labelColumnEditCommandBusy,
+          itemDraftDirty: _itemDraftController?.isDirty == true,
+        ) || _commonLabelSheetDirty || _itemManagerQueryDepth > 0 ||
+        _itemManageController.hasActiveEditing ||
+        _labelPrintSessionController.busy || _blockHomeDataContextChange()) {
+      _showItemDraftError('공용 라벨 불러오기', '미저장 편집 또는 진행 중인 작업을 완료하고 편집 권한을 확인하세요.');
+      return;
+    }
+    if ((TColumn.datas?.isNotEmpty ?? false) ||
+        (_itemDraftController?.rows.isNotEmpty ?? false) ||
+        (target.labelSizeCommon?.rtf.trim().isNotEmpty ?? false)) {
+      _showItemDraftError('공용 라벨 불러오기', '양식, 키워드 및 품목이 없는 라벨에만 복사할 수 있습니다.');
+      return;
+    }
+    _commonLabelImportOpened = true;
+    try {
+      await _handleCommonLabelSheetDialogOpening();
+      if (!mounted) return;
+      final copied = await showBlockingModelessOverlayDialog<bool>(
+        context: context,
+        builder: (_, close) => CommonLabelImportDialog(
+          customerId: customerId,
+          targetLabelSizeId: target.labelSizeId,
+          targetBrandId: target.brandId,
+          targetName: '${widget.selectedBrand?.brandName ?? ''} / ${target.labelSizeName}',
+          canCopy: () => mounted && User.instance?.canEdit == true &&
+              Customer.instance?.customerId == customerId &&
+              _effectiveLabelSize?.labelSizeId == target.labelSizeId &&
+              !_commonLabelSheetDirty && !_itemDraftCommandBusy &&
+              !_labelColumnEditCommandBusy &&
+              _itemDraftController?.isDirty != true,
+          onCopy: (source) => CommonLabelImportDao.copy(
+            customerId: customerId,
+            sourceLabelSizeId: source.labelSizeId,
+            targetLabelSizeId: target.labelSizeId,
+          ),
+          onBusyChanged: (busy) {
+            if (!mounted) return;
+            setState(() => _labelColumnEditCommandBusy = busy);
+            _syncAppMenuWorkState();
+          },
+          onCommitted: () => close(true),
+          onClose: () => close(false),
+        ),
+      );
+      if (copied != true || !mounted) return;
+      setState(() => _labelColumnEditCommandBusy = true);
+      _syncAppMenuWorkState();
+      try {
+        final labels = await LabelSizeDAO.selectByBrandIdByLabelSizeOrder(target.brandId);
+        if (!mounted) return;
+        final saved = labels?.firstWhereOrNull((label) => label.labelSizeId == target.labelSizeId);
+        if (saved == null) throw StateError('복사된 대상 라벨을 다시 조회하지 못했습니다.');
+        LabelSize.setDatas(labels);
+        _labelSizesBrandId = target.brandId;
+        final reloaded = await _handleLabelSizeChanged(saved, forceReload: true, skipDraftContextGuard: true);
+        if (!reloaded) throw StateError('복사된 대상 화면을 갱신하지 못했습니다.');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('공용 라벨을 불러왔습니다.')),
+          );
+        }
+      } catch (error) {
+        if (mounted) _showItemDraftError('복사는 저장됐지만 화면 갱신에 실패했습니다. 다시 조회하세요.', error);
+      } finally {
+        if (mounted) {
+          setState(() => _labelColumnEditCommandBusy = false);
+          _syncAppMenuWorkState();
+        }
+      }
+    } finally {
+      _commonLabelImportOpened = false;
+      _handleCommonLabelSheetDialogClosed();
+    }
+  }
+
   void _openLabelColumnEditDialog() {
     final labelSize = _effectiveLabelSize;
     final customerId = Customer.instance?.customerId;
@@ -4980,6 +5069,7 @@ class _HomePageManagerState extends State<HomePageManager> {
                   onSheetReady: _handleCommonLabelSheetReady,
                   onGridRectChanged: _handleCommonLabelGridRectChanged,
                   onBeforeSheetDialog: _handleCommonLabelSheetDialogOpening,
+                  onLoadCommonLabel: _openCommonLabelImportDialog,
                   onSheetDialogClosed: _handleCommonLabelSheetDialogClosed,
                   imageImportController: _commonLabelImageImportController,
                   editingLifecycleController:

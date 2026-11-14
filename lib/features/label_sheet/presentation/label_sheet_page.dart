@@ -119,6 +119,7 @@ class LabelSheetPage extends StatelessWidget {
     this.onSheetReady,
     this.onGridRectChanged,
     this.onBeforeSheetDialog,
+    this.onLoadCommonLabel,
     this.onSheetDialogClosed,
     this.imageImportController,
     this.editingLifecycleController,
@@ -145,6 +146,7 @@ class LabelSheetPage extends StatelessWidget {
   final VoidCallback? onSheetReady;
   final ValueChanged<Rect>? onGridRectChanged;
   final FutureOr<void> Function()? onBeforeSheetDialog;
+  final FutureOr<void> Function()? onLoadCommonLabel;
   final VoidCallback? onSheetDialogClosed;
   final LabelSheetImageImportController? imageImportController;
   final LabelSheetEditingLifecycleController? editingLifecycleController;
@@ -194,6 +196,7 @@ class LabelSheetPage extends StatelessWidget {
         onInitialLoadComplete: onSheetReady,
         onGridRectChanged: onGridRectChanged,
         onBeforeSheetDialog: onBeforeSheetDialog,
+        onLoadCommonLabel: onLoadCommonLabel,
         onSheetDialogClosed: onSheetDialogClosed,
         imageImportController: imageImportController,
         editingLifecycleController: editingLifecycleController,

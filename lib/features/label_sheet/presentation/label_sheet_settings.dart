@@ -91,6 +91,7 @@ FortuneSettings labelSheetSettings(
   VoidCallback? onImportLabelImage,
   FutureOr<void> Function()? onSave,
   FutureOr<void> Function()? onImportLabelFile,
+  FutureOr<void> Function()? onLoadCommonLabel,
   FutureOr<void> Function()? onExportLabelFile,
   FutureOr<void> Function()? onInsertNutritionTable,
   Set<String> Function()? contextMenuDisabledItemsBuilder,
@@ -185,6 +186,9 @@ FortuneSettings labelSheetSettings(
     filterContextMenu: labelSheetContextMenuItems(base.filterContextMenu),
     onDialogVisibilityChanged: onDialogVisibilityChanged,
     onContextMenuCommand: (command) {
+      if (command == fortuneContextLoadCommonLabelCommand) {
+        return onLoadCommonLabel?.call();
+      }
       if (command == labelSheetInsertNutritionTableCommand) {
         return onInsertNutritionTable?.call();
       }

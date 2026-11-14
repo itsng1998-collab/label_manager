@@ -288,6 +288,7 @@ class CommonLabelManage extends StatefulWidget {
   final VoidCallback? onSheetReady;
   final ValueChanged<Rect>? onGridRectChanged;
   final FutureOr<void> Function()? onBeforeSheetDialog;
+  final FutureOr<void> Function()? onLoadCommonLabel;
   final VoidCallback? onSheetDialogClosed;
   final LabelSheetImageImportController? imageImportController;
   final LabelSheetEditingLifecycleController? editingLifecycleController;
@@ -304,6 +305,7 @@ class CommonLabelManage extends StatefulWidget {
     this.onSheetReady,
     this.onGridRectChanged,
     this.onBeforeSheetDialog,
+    this.onLoadCommonLabel,
     this.onSheetDialogClosed,
     this.imageImportController,
     this.editingLifecycleController,
@@ -389,6 +391,7 @@ class _CommonLabelManageState extends State<CommonLabelManage> {
                 child: ClipRect(
                   child: LabelSheetPage(
                     labelSize: widget.labelSize,
+                    onLoadCommonLabel: widget.onLoadCommonLabel,
                     nutritionBoxListLoader: widget.nutritionBoxListLoader,
                     onPrepareNutritionTableInsert: (box) async {
                       final prepare = widget.onPrepareNutritionTableInsert;
