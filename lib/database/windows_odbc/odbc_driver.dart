@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -38,63 +39,68 @@ String? readOdbcCell({
     Pointer<Void> buffer,
     int bufferLength,
     Pointer<IntPtr> indicator,
-  ) getData,
+  )
+  getData,
   required OdbcException Function(String message) buildError,
 }) {
   bool success(int rc) =>
       rc == OdbcConst.sqlSuccess || rc == OdbcConst.sqlSuccessWithInfo;
   final indicator = calloc<IntPtr>();
+  var capacity = 128;
+  var buffer = calloc<Uint8>(capacity);
+  final binaryParts = BytesBuilder(copy: true);
+  final textUnits = <int>[];
   try {
-    final probeRc = getData(
-      binary ? OdbcConst.sqlCBinary : OdbcConst.sqlCWChar,
-      nullptr,
-      0,
-      indicator,
-    );
-    if (!success(probeRc)) {
-      throw buildError('SQLGetData length failed: $probeRc');
-    }
-    final indicatorValue = indicator.value;
-    if (indicatorValue == OdbcConst.sqlNullData) return null;
-    if (indicatorValue == 0) return '';
-    const fallbackBytes = 262144;
-    final capacity = indicatorValue > 0 ? indicatorValue : fallbackBytes;
-    if (binary) {
-      final bytes = calloc<Uint8>(capacity);
-      try {
-        final rc = getData(
-          OdbcConst.sqlCBinary, bytes.cast(), capacity, indicator,
-        );
-        if (!success(rc) && rc != OdbcConst.sqlNoData) {
-          throw buildError('SQLGetData (binary) failed: $rc');
-        }
-        final rawLength = indicator.value;
-        final safeLength = rawLength <= 0
-            ? 0
-            : rawLength > capacity ? capacity : rawLength;
-        return base64Encode(bytes.asTypedList(safeLength));
-      } finally {
-        calloc.free(bytes);
-      }
-    }
-    final adjustedCapacity = capacity + 2;
-    final evenCapacity = (adjustedCapacity & 1) == 0
-        ? adjustedCapacity
-        : adjustedCapacity + 1;
-    final raw = calloc<Uint16>(evenCapacity ~/ 2);
-    try {
+    while (true) {
+      // Zero-length probes fail for numeric-to-text conversions on SQL Server.
       final rc = getData(
-        OdbcConst.sqlCWChar, raw.cast(), evenCapacity, indicator,
+        binary ? OdbcConst.sqlCBinary : OdbcConst.sqlCWChar,
+        buffer.cast(),
+        capacity,
+        indicator,
       );
-      if (!success(rc) && rc != OdbcConst.sqlNoData) {
+      if (rc == OdbcConst.sqlNoData) break;
+      if (!success(rc)) {
         throw buildError('SQLGetData failed: $rc');
       }
-      final lengthChars = indicator.value > 0 ? indicator.value ~/ 2 : 0;
-      return raw.cast<Utf16>().toDartStringWithLength(lengthChars);
-    } finally {
-      calloc.free(raw);
+      final length = indicator.value;
+      if (length == OdbcConst.sqlNullData) return null;
+      final available = binary ? capacity : capacity - 2;
+      final unknownLength = length == OdbcConst.sqlNoTotal;
+      if (length < 0 && !unknownLength ||
+          unknownLength && rc != OdbcConst.sqlSuccessWithInfo ||
+          rc == OdbcConst.sqlSuccess && length > available) {
+        throw buildError('SQLGetData returned an invalid data length: $length');
+      }
+      final truncated = unknownLength || length > available;
+      final count = truncated ? available : length;
+      if (binary) {
+        binaryParts.add(buffer.asTypedList(count));
+      } else {
+        if (count.isOdd) {
+          throw buildError(
+            'SQLGetData returned an invalid UTF-16 byte length.',
+          );
+        }
+        textUnits.addAll(buffer.cast<Uint16>().asTypedList(count ~/ 2));
+      }
+      if (!truncated) break;
+      // Retain the first chunk; SQLGetData advances through the value.
+      final nextCapacity = unknownLength
+          ? 262144
+          : (length - count + (binary ? 0 : 2)).clamp(128, 262144);
+      if (nextCapacity != capacity) {
+        final nextBuffer = calloc<Uint8>(nextCapacity);
+        calloc.free(buffer);
+        buffer = nextBuffer;
+        capacity = nextCapacity;
+      }
     }
+    return binary
+        ? base64Encode(binaryParts.takeBytes())
+        : String.fromCharCodes(textUnits);
   } finally {
+    calloc.free(buffer);
     calloc.free(indicator);
   }
 }

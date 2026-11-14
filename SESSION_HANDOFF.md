@@ -1,5 +1,15 @@
 # SESSION HANDOFF
 
+## 완료 검증: ODBC 결과 읽기 HY009 오류 (1.8.42)
+- 최신1.8.41 로그의 DB 연결은130/174ms 성공, 이후 readOdbcCell 길이조회에서 HY009 발생. 현재TCP도24ms 성공. 서버접속 장애가 아니라 NULL TargetValuePtr/BufferLength0 probe의 Driver Manager 오류.
+- 사용자 승인: 앱 동작 보존하며 수정. NULL/빈셀 fast path·한글/긴값/바이너리·형변환/연결상태 보존, native 읽기전용 상수 SELECT로 재현/수정 검증 예정. 운영 테이블 조회·변경/인쇄 없음.
+- 기존 app.dart/lock4개는 제외. 수정 전 신규 non-null 회귀 및 실제 Driver18 상수 SELECT가 동일 HY009로 실패 확인.
+- 작은 non-null/길이0 방식은 실드라이버 숫자형 변환에서22003으로 실패 확인하여 제거. 최종128byte 유효버퍼로 첫값을 읽고 길이초과/SQL_NO_TOTAL이면 청크를 이어읽음. 첫청크/서로게이트/바이너리원문 보존, 늦은 오류도 실패 전파. SQL_NUMERIC/BIT 형변환 및 연결상태 코드 변경 없음.
+- 기본회귀6개와 native Driver18 상수SELECT1개 **7/7 통과**. native에서 NULL/빈문자·빈바이너리/한글/12000자긴문자/12000byte긴바이너리/정수·decimal·BIT 및 후속SELECT1 성공. 1392000빈셀 mock에서 읽기1392000·대형버퍼읽기0·620ms(실서버 성능 아님).
+- 관련6파일 ODBC/연결상태/파라미터/DbClient/트랜잭션/시작연결 **52/52 통과(native1포함)**. 변경3Dart analyze 신규lint3개 수정 후 No issues found. git diff --check 통과. Windows Debug build 성공, exe ProductVersion1.8.42 확인.
+- 새exe 실제시작 smoke: 11:57:12 시작→DB 연결75ms 성공, 창 생성/18초 유지 동안 HY009·22003·DbIsolate error 없음. 로그인/발행/업무데이터조회 없이 시작만 검증하고 생성PID8300을 정상종료. 운영데이터변경 없음.
+- 1.8.41→1.8.42 PATCH(국소ODBC read/DB반환계약 유지), README 반영. 다음: 최종focused·범위stage/커밋. 기존 app.dart/lock4개 계속 제외.
+
 ## 완료: GS1 AI 복수 키워드 선택 (1.8.41)
 - 사용자 material_ui 전환을 직접 하지 않았다고 확인. 09:53경 변경 발생, 이 세션에 전환 실행 기록 없음·변경 주체 미확인. 사용자 승인으로 전환만 선별복구 및 GS1 재개. 121파일 import 치환(5파일 show한정 포함)/중복 main import·zoom 오변환·manifest 의존성 제거. root/fortune offline pub get으로 material_ui 및 불필요 전환 의존성 제거, 기존 app.dart/lock4개 변경 및 GS1 작업 보존. 전환흔적 코드/manifest/lock 없음 확인.
 - 제출1.8.22 이미지/로그 확인. 포함목록의 `|` 전용 분리로 #GS1AI1#GS1AI2를 하나로 해석함. 사용자 승인 범위: GS1 복수 선택 UI + 연속#키워드 입력 지원, 2D 사용자정의 UI 제외.

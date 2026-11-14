@@ -66,6 +66,7 @@ class OdbcConst {
   static const int sqlDescLabel = 1009;
 
   static const int sqlNullData = -1;
+  static const int sqlNoTotal = -4;
   static const int sqlColumnNullableUnknown = 2;
 
   static const int sqlDiaTypeMessageText = 6;
