@@ -1024,6 +1024,101 @@ void main() {
     expect(tester.widget<TextFormField>(userDefinedText).enabled, isTrue);
   });
 
+  testWidgets('QR data keyword editor preserves long data and previews scan values before saving', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final originalData = List.filled(240, 'X').join();
+    final requests = <FortuneBarcodeRequest>[];
+    LabelColumnSaveCommand? saved;
+    await _pumpDialog(tester,
+      columns: [
+        _column(1, 'QRDATA').copyWith(
+          columnType: qrColumnType, barcodeType: BarcodeType.QrCode,
+          qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_USER_DEFINE,
+          useUserDefineQRData: true, userDefineQRData: originalData,
+          userDefineQRText: 'CAP #TEXT1', showQRCodeText: true,
+          userDefineBarcodeText: 'UNCHANGED',
+        ),
+        _column(2, 'TEXT1', order: 2),
+      ],
+      barcodePreviewItems: [
+        (name: '품목A', values: {1: 'RAW-A', 2: '2345'}),
+        (name: '품목B', values: {1: 'RAW-B', 2: '0012'}),
+      ],
+      barcodePreviewRenderer: (request) async {
+        requests.add(request);
+        return FortuneBarcodeRenderResult(bytes: base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1ioAAAAASUVORK5CYII=',
+        ));
+      },
+      onSave: (command) async => saved = command,
+    );
+    final field = find.byKey(const Key('label-column-qr-user-define-data'));
+    final button = find.byKey(const Key('label-column-qr-data-keywords'));
+    await _tapVisible(tester, button);
+    final input = find.byKey(const Key('label-column-text-template-input'));
+    expect(tester.widget<TextField>(input).maxLength, isNull);
+    expect(tester.widget<TextField>(input).controller!.text, originalData);
+    await tester.enterText(input, 'discard');
+    await tester.tap(find.widgetWithText(TextButton, '취소').last);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(field).controller!.text, originalData);
+    await _tapVisible(tester, button);
+    await tester.enterText(input, 'DATA ');
+    final table = find.byKey(const Key('label-column-text-keyword-table'));
+    final keyword = find.descendant(of: table, matching: find.text('TEXT1')).first;
+    await tester.tap(keyword);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(keyword);
+    await tester.pump();
+    expect(tester.widget<TextField>(input).controller!.text, 'DATA #TEXT1');
+    final preview = find.byKey(const Key('label-column-barcode-preview-item'));
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('품목A').last);
+    await tester.pumpAndSettle();
+    expect(requests.last.text, 'DATA 2345');
+    expect(requests.last.humanReadableText, 'CAP 2345');
+    expect(requests.last.isGs1, isFalse);
+    expect(requests.last.formatId, 'qrCode');
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('품목B').last);
+    await tester.pumpAndSettle();
+    expect(requests.last.text, 'DATA 0012');
+    expect(requests.last.humanReadableText, 'CAP 0012');
+    await tester.tap(find.byKey(const Key('label-column-text-template-apply')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextFormField>(field).controller!.text, 'DATA #TEXT1');
+    await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
+    await tester.tap(find.byKey(const Key('label-column-main-save')));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+    await tester.pump();
+    await tester.pump();
+    final updated = saved!.updatedColumns.single.column;
+    expect(updated.userDefineQRData, 'DATA #TEXT1');
+    expect(updated.userDefineQRText, 'CAP #TEXT1');
+    expect(updated.userDefineBarcodeText, 'UNCHANGED');
+    expect(updated.useUserDefineQRData, isTrue);
+    expect(updated.qrCodeCreateType, QRCodeCreateType.QRCODE_TYPE_USER_DEFINE);
+    expect(saved!.changedKeysByColumnId[1], {'userQrData'});
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('QR other creation modes retain the existing simple data field', (tester) async {
+    await _pumpDialog(tester, columns: [
+      _column(1, 'QRDATA').copyWith(
+        columnType: qrColumnType, barcodeType: BarcodeType.QrCode,
+        qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT,
+        userDefineQRData: 'UNCHANGED',
+      ),
+    ]);
+    expect(find.byKey(const Key('label-column-qr-data-keywords')), findsNothing);
+    expect(find.text('QR data'), findsOneWidget);
+  });
+
   testWidgets('time barcode uses legacy options and disables for EAN13', (
     tester,
   ) async {
@@ -1297,9 +1392,15 @@ void main() {
 
   for (final usePicker in [false, true]) {
     testWidgets(
-      'GS1 multiple keywords ${usePicker ? 'selection' : 'adjacent input'} saves ordered AI data',
+      'GS1 multiple keywords ${usePicker ? 'keyword editor' : 'adjacent input'} saves ordered AI data',
       (tester) async {
         LabelColumnSaveCommand? saved;
+        final requests = <FortuneBarcodeRequest>[];
+        Gs1AiDefinitions.set(const [
+          Gs1AiDefinition(code: '01', name: 'GTIN', content: '', dataFormat: 'N2+N14', dataFormatType: 0, needsFnc1: false),
+          Gs1AiDefinition(code: '10', name: 'LOT', content: '', dataFormat: 'N2+X..20', dataFormatType: 0, needsFnc1: true),
+        ]);
+        addTearDown(() => Gs1AiDefinitions.set(const []));
         TColumnType.datas = [baseType, gs1AiColumnType, gs1BarcodeColumnType];
         await tester.binding.setSurfaceSize(const Size(1300, 800));
         addTearDown(() => tester.binding.setSurfaceSize(null));
@@ -1321,6 +1422,13 @@ void main() {
           tester,
           columns: [ai1, ai2, barcode],
           onSave: (command) async => saved = command,
+          barcodePreviewItems: [(name: 'GS1 품목', values: {140792: '08809357930266', 140794: 'LOT-A'})],
+          barcodePreviewRenderer: (request) async {
+            requests.add(request);
+            return FortuneBarcodeRenderResult(bytes: base64Decode(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1ioAAAAASUVORK5CYII=',
+            ));
+          },
         );
         await _tapVisible(tester, find.text('GS1BAR').last);
         final field = find.byKey(
@@ -1331,18 +1439,16 @@ void main() {
           final picker = find.byKey(const Key('label-column-gs1-select'));
           await tester.tap(picker);
           await tester.pump();
-          final ai1Check = find.byKey(
-            const ValueKey('gs1-contain-select:GS1AI1'),
-          );
-          final ai2Check = find.byKey(
-            const ValueKey('gs1-contain-select:GS1AI2'),
-          );
-          expect(tester.widget<CheckboxListTile>(ai1Check).value, isTrue);
-          expect(
-            find.byKey(const ValueKey('gs1-contain-select:GS1BAR')),
-            findsNothing,
-          );
-          await tester.tap(ai2Check);
+          final input = find.byKey(const Key('label-column-text-template-input'));
+          final table = find.byKey(const Key('label-column-text-keyword-table'));
+          final ai1Entry = find.descendant(of: table, matching: find.text('GS1AI1')).first;
+          final ai2Entry = find.descendant(of: table, matching: find.text('GS1AI2')).first;
+          expect(tester.widget<TextField>(input).controller!.text, '#GS1AI1');
+          expect(find.descendant(of: table, matching: find.text('GS1BAR')), findsNothing);
+          expect(find.descendant(of: table, matching: find.text('ITEMNAME')), findsNothing);
+          await tester.tap(ai2Entry);
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.tap(ai2Entry);
           await tester.pump();
           await tester.tap(find.widgetWithText(TextButton, '취소').last);
           await tester.pump();
@@ -1353,20 +1459,37 @@ void main() {
 
           await tester.tap(picker);
           await tester.pump();
-          expect(tester.widget<CheckboxListTile>(ai2Check).value, isFalse);
-          await tester.tap(ai1Check);
+          await tester.enterText(input, '');
+          final drag = await _startRowDrag(tester, ai2Entry);
+          await drag.moveTo(tester.getCenter(find.byKey(const Key('label-column-text-drop-target'))));
           await tester.pump();
-          await tester.tap(ai2Check);
+          await drag.up();
           await tester.pump();
-          await tester.tap(ai1Check);
+          await tester.tap(ai1Entry);
+          await tester.pump(const Duration(milliseconds: 50));
+          await tester.tap(ai1Entry);
           await tester.pump();
+          expect(tester.widget<TextField>(input).controller!.text, '#GS1AI2#GS1AI1');
+          final previewItem = find.byKey(const Key('label-column-barcode-preview-item'));
+          await tester.tap(previewItem);
+          await tester.pumpAndSettle();
+          await tester.tap(find.text('GS1 품목').last);
+          await tester.pumpAndSettle();
+          expect(requests.last.isGs1, isTrue);
+          expect(requests.last.text, '10LOT-A\u001d0108809357930266');
+          await tester.enterText(input, '#UNKNOWN');
+          await tester.pumpAndSettle();
+          expect(find.textContaining('GS1 AI 키워드를 찾을 수 없습니다'), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await tester.enterText(input, '#GS1AI2#GS1AI1');
+          await tester.pumpAndSettle();
           await tester.tap(
-            find.byKey(const Key('label-column-gs1-select-apply')),
+            find.byKey(const Key('label-column-text-template-apply')),
           );
           await tester.pump();
           expect(
             tester.widget<TextFormField>(field).controller!.text,
-            '#GS1AI2|#GS1AI1',
+            '#GS1AI2#GS1AI1',
           );
         } else {
           await tester.enterText(field, ' #gs1ai2#GS1AI1|#GS1AI2 ');

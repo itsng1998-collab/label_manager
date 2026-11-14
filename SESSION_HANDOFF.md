@@ -1,5 +1,14 @@
 # SESSION HANDOFF
 
+## 완료: GS1/2D 사용자 정의 키워드 편집 UI (1.8.44, 커밋 대기)
+- 제출 이미지: 바코드 사용자 정의 TEXT의 키워드 표/큰 입력창/품목 미리보기 UI를 QR 사용자 정의 data 및 GS1 포함 AI 입력에도 적용 요청.
+- 기존 TEXT editor 재사용 완료: QR 사용자 정의 생성방식에만 새입력UI·기존data/checkbox/다른생성방식 유지. GS1은 AI만목록표시·연속# 및 복수ID 저장/순서 유지. QR/GS1은 원래 없던200자제한 추가하지 않음.
+- 미리보기는 QR 실제payload/별도QRtext, GS1 기존정규화·AI정의 및 isGs1 인코딩전달 사용. 잘못된AI 입력은 명시적미리보기오류, 기존바코드caption-only 유지. 새QR2 + GS1기존회귀2 수정하여 focused4/4, 기존caption/editor3/3 통과. 변경2Dart analyze 오류/경고0·기존Material info2.
+- 1.8.43→1.8.44 PATCH(국소UI 변경·DB/저장/API 호환 유지), README 변경된 두편집UI/취소/저장/제한 설명 갱신. editor/save/resolver 전체109/109 및 native GS1 PNG/기존형식/삽입·속성6/6 통과. Windowsbuild 검증 중.
+- app.dart/lock4개 보존·제외, 운영DB변경/인쇄 없음.
+- Windows Debug build 성공, exe ProductVersion/FileVersion1.8.44 확인. 관련115개 통과·변경Dart 오류/경고0(기존Material info2)·공백검사 통과. 관련5파일 분리커밋 예정.
+- 다음 사용자 확인: QR 생성방식 사용자정의/GS1 포함AI 우측추가버튼→더블클릭/드래그·품목미리보기→편집창적용→속성적용→저장·재열기. 운영DB저장/실물스캐너·인쇄 확인은 미실행.
+
 ## 완료: 공용 라벨 불러오기 (1.8.43)
 - 제출1.8.22 메뉴는 표시되지만 labelSheetSettings에 load-common-label command handler가 없음.
 - 레거시 CommonCopyDlg.cpp 확인: 현재 거래처 브랜드/사이즈 선택, 대상 키워드/품목 존재 시 차단, 양식+키워드 신규삽입. 사용자 확정: 같은 거래처 전체브랜드 원본 허용·품목있는대상 차단. 대상 이름/소속 유지, 크기/양식/설정/키워드·보조설정/GS1 관계 신규ID로 복사.

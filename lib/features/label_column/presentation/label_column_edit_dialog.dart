@@ -1369,6 +1369,7 @@ class _LabelColumnEditDialogState extends State<LabelColumnEditDialog> {
                       ],
                       barcodePreviewItems: widget.barcodePreviewItems,
                       barcodePreviewRenderer: widget.barcodePreviewRenderer,
+                      normalizeGs1Column: _normalizeGs1ContainColumns,
                       textKeywords: [
                         (keyword: 'ITEMNAME', name: '품명', typeName: '고정'),
                         for (final row in _session.workingColumns)
@@ -1424,6 +1425,11 @@ class _BasicTextTemplateField extends StatefulWidget {
     this.resolveBarcode,
     this.previewItems = const [],
     this.previewRenderer = labelSheetBarcodeRenderer,
+    this.label = '사용자 정의 text',
+    this.maxLength = 200,
+    this.fieldKey = const Key('label-column-user-define-text'),
+    this.editKey = const Key('label-column-text-keywords'),
+    this.previewGuide = '사용자 정의 text는 하단 글자만 바꾸며 스캔값은 유지합니다.',
   });
 
   final String value;
@@ -1433,6 +1439,11 @@ class _BasicTextTemplateField extends StatefulWidget {
   final _BarcodePreviewResolver? resolveBarcode;
   final List<LabelColumnBarcodePreviewItem> previewItems;
   final FortuneBarcodeRenderer previewRenderer;
+  final String label;
+  final int? maxLength;
+  final Key fieldKey;
+  final Key editKey;
+  final String previewGuide;
 
   @override
   State<_BasicTextTemplateField> createState() => _BasicTextTemplateFieldState();
@@ -1469,6 +1480,9 @@ class _BasicTextTemplateFieldState extends State<_BasicTextTemplateField> {
         resolveBarcode: widget.resolveBarcode,
         previewItems: widget.previewItems,
         previewRenderer: widget.previewRenderer,
+        label: widget.label,
+        maxLength: widget.maxLength,
+        previewGuide: widget.previewGuide,
       ),
     );
     if (!mounted || value == null) return;
@@ -1479,20 +1493,20 @@ class _BasicTextTemplateFieldState extends State<_BasicTextTemplateField> {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 4),
     child: TextFormField(
-      key: const Key('label-column-user-define-text'),
+      key: widget.fieldKey,
       controller: _controller,
       enabled: widget.enabled,
-      maxLength: 200,
+      maxLength: widget.maxLength,
       style: const TextStyle(fontSize: 13),
       decoration: InputDecoration(
-        labelText: '사용자 정의 text',
+        labelText: widget.label,
         border: const OutlineInputBorder(),
         isDense: true,
         contentPadding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
         counterText: '',
         suffixIcon: IconButton(
-          key: const Key('label-column-text-keywords'),
-          tooltip: '키워드 삽입 및 사용자 정의 text 편집',
+          key: widget.editKey,
+          tooltip: '키워드 삽입 및 ${widget.label} 편집',
           onPressed: widget.enabled ? _edit : null,
           icon: const Icon(Icons.playlist_add, size: 20),
         ),
@@ -1510,6 +1524,10 @@ class _BasicTextTemplateEditor extends StatefulWidget {
     this.resolveBarcode,
     this.previewItems = const [],
     this.previewRenderer = labelSheetBarcodeRenderer,
+    this.label = '사용자 정의 text',
+    this.maxLength = 200,
+    this.keywordGuide = '연한 보라색: 참조 키워드 · 품목 원래 값을 치환하며 수식은 계산하지 않습니다.',
+    this.previewGuide = '사용자 정의 text는 하단 글자만 바꾸며 스캔값은 유지합니다.',
   });
 
   final String initialValue;
@@ -1518,6 +1536,10 @@ class _BasicTextTemplateEditor extends StatefulWidget {
   final _BarcodePreviewResolver? resolveBarcode;
   final List<LabelColumnBarcodePreviewItem> previewItems;
   final FortuneBarcodeRenderer previewRenderer;
+  final String label;
+  final int? maxLength;
+  final String keywordGuide;
+  final String previewGuide;
 
   @override
   State<_BasicTextTemplateEditor> createState() => _BasicTextTemplateEditorState();
@@ -1541,9 +1563,10 @@ class _BasicTextTemplateEditorState extends State<_BasicTextTemplateEditor> {
     final end = selection.isValid ? selection.end : text.length;
     final token = labelColumnTextToken(keyword);
     final next = text.replaceRange(start, end, token);
-    if (next.length > 200) {
+    final limit = widget.maxLength;
+    if (limit != null && next.length > limit) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('사용자 정의 text는 200자까지 입력할 수 있습니다.')),
+        SnackBar(content: Text('${widget.label}는 $limit자까지 입력할 수 있습니다.')),
       );
       return;
     }
@@ -1563,7 +1586,7 @@ class _BasicTextTemplateEditorState extends State<_BasicTextTemplateEditor> {
       widget.keywords.map((entry) => entry.keyword),
     );
     return AlertDialog(
-      title: const Text('사용자 정의 text'),
+      title: Text(widget.label),
       content: SizedBox(
         width: widget.resolveBarcode == null ? 760 : 1060,
         height: 380,
@@ -1571,7 +1594,7 @@ class _BasicTextTemplateEditorState extends State<_BasicTextTemplateEditor> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const Text('입력 항목을 더블클릭하거나 오른쪽 입력란으로 드래그하세요.'),
-            const Text('연한 보라색: 참조 키워드 · 품목 원래 값을 치환하며 수식은 계산하지 않습니다.'),
+            Text(widget.keywordGuide),
             const SizedBox(height: 12),
             Expanded(
               child: Row(
@@ -1626,12 +1649,12 @@ class _BasicTextTemplateEditorState extends State<_BasicTextTemplateEditor> {
                           key: const Key('label-column-text-template-input'),
                           controller: _controller,
                           focusNode: _focus,
-                          maxLength: 200,
+                          maxLength: widget.maxLength,
                           maxLines: null,
                           expands: true,
                           textAlignVertical: TextAlignVertical.top,
-                          decoration: const InputDecoration(
-                            labelText: '사용자 정의 text',
+                          decoration: InputDecoration(
+                            labelText: widget.label,
                             alignLabelWithHint: true,
                             border: OutlineInputBorder(),
                           ),
@@ -1648,6 +1671,7 @@ class _BasicTextTemplateEditorState extends State<_BasicTextTemplateEditor> {
                         items: widget.previewItems,
                         resolve: widget.resolveBarcode!,
                         renderer: widget.previewRenderer,
+                        guide: widget.previewGuide,
                       ),
                     ),
                   ],
@@ -1675,12 +1699,14 @@ class _BarcodeTextPreview extends StatefulWidget {
     required this.items,
     required this.resolve,
     required this.renderer,
+    required this.guide,
   });
 
   final String template;
   final List<LabelColumnBarcodePreviewItem> items;
   final _BarcodePreviewResolver resolve;
   final FortuneBarcodeRenderer renderer;
+  final String guide;
 
   @override
   State<_BarcodeTextPreview> createState() => _BarcodeTextPreviewState();
@@ -1690,6 +1716,7 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
   int? _selectedIndex;
   ItemCodeDataResult? _result;
   Future<_BarcodePreviewImage>? _image;
+  String? _validationError;
 
   @override
   void didUpdateWidget(covariant _BarcodeTextPreview oldWidget) {
@@ -1700,7 +1727,16 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
   void _refresh() {
     final index = _selectedIndex;
     if (index == null) return;
-    final result = widget.resolve(widget.template, widget.items[index]);
+    _validationError = null;
+    late final ItemCodeDataResult result;
+    try {
+      result = widget.resolve(widget.template, widget.items[index]);
+    } on LabelColumnValidationException catch (error) {
+      _validationError = error.toString();
+      _result = null;
+      _image = null;
+      return;
+    }
     _result = result;
     _image = result.error == null ? _render(result) : null;
   }
@@ -1712,8 +1748,10 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
         formatId: result.barcodeFormatId,
         width: 300, height: 150, rotation: 0, barHeight: 100,
         showHumanReadableText: result.showText,
+        isGs1: result.column.typeCode == TColumnType.TYPE_GS1_BARCODE,
         humanReadableText:
-            result.column.barcodeCaption.isEmpty ? null : result.displayText,
+            result.column.typeCode == TColumnType.TYPE_BARCODE &&
+                result.column.barcodeCaption.isEmpty ? null : result.displayText,
       ));
       if (image == null) {
         RegressionDebugLog.event('barcodeCustomText', 'previewRenderFailed');
@@ -1747,7 +1785,9 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
       ),
       const SizedBox(height: 8),
       Expanded(
-        child: _result == null
+        child: _validationError != null
+            ? Center(child: Text(_validationError!))
+            : _result == null
             ? Center(child: Text(widget.items.isEmpty
                 ? '미리보기할 품목이 없습니다.'
                 : '품목을 선택하면 실제 값으로 표시합니다.'))
@@ -1772,11 +1812,11 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
       if (_result != null) ...[
         Text('스캔값: ${_result!.data}',
           key: const Key('label-column-barcode-preview-data')),
-        Text('하단 text: ${_result!.column.barcodeCaption.isEmpty ? _result!.data : _result!.displayText}',
+        Text('하단 text: ${_result!.column.typeCode == TColumnType.TYPE_BARCODE && _result!.column.barcodeCaption.isEmpty ? _result!.data : _result!.displayText}',
           key: const Key('label-column-barcode-preview-caption')),
         if (_result!.warning != null) Text(_result!.warning!),
       ],
-      const Text('사용자 정의 text는 하단 글자만 바꾸며 스캔값은 유지합니다.'),
+      Text(widget.guide),
     ],
   );
 }
@@ -1792,12 +1832,18 @@ class _Gs1ContainField extends StatefulWidget {
     required this.columns,
     required this.enabled,
     required this.onChanged,
+    required this.resolveBarcode,
+    required this.previewItems,
+    required this.previewRenderer,
   });
 
   final String value;
   final List<TColumn> columns;
   final bool enabled;
   final ValueChanged<String> onChanged;
+  final _BarcodePreviewResolver resolveBarcode;
+  final List<LabelColumnBarcodePreviewItem> previewItems;
+  final FortuneBarcodeRenderer previewRenderer;
 
   @override
   State<_Gs1ContainField> createState() => _Gs1ContainFieldState();
@@ -1821,54 +1867,23 @@ class _Gs1ContainFieldState extends State<_Gs1ContainField> {
   }
 
   Future<void> _select() async {
-    final selected = _gs1ContainTokens(_controller.text)
-        .map((value) => value.replaceFirst(RegExp(r'^#'), '').toUpperCase())
-        .toSet()
-        .toList();
     final result = await showBlockingModelessOverlayDialog<String>(
       context: context,
       onEscape: () => null,
-      builder: (context, close) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('포함 GS1 AI 키워드 선택'),
-          content: SizedBox(
-            width: 400,
-            height: MediaQuery.sizeOf(context).height * 0.45,
-            child: widget.columns.isEmpty
-                ? const Center(child: Text('등록된 GS1 AI 키워드가 없습니다.'))
-                : ListView(
-                    children: [
-                      const Text('선택한 순서로 조합됩니다.'),
-                      for (final column in widget.columns)
-                        CheckboxListTile(
-                          key: ValueKey('gs1-contain-select:${column.keyword}'),
-                          title: Text('#${column.keyword}'),
-                          subtitle: Text(column.columnName),
-                          value: selected.contains(
-                            column.keyword.trim().toUpperCase(),
-                          ),
-                          onChanged: (checked) => setDialogState(() {
-                            final keyword = column.keyword.trim().toUpperCase();
-                            if (checked == true) {
-                              selected.add(keyword);
-                            } else {
-                              selected.remove(keyword);
-                            }
-                          }),
-                        ),
-                    ],
-                  ),
-          ),
-          actions: [
-            TextButton(onPressed: () => close(null), child: const Text('취소')),
-            FilledButton(
-              key: const Key('label-column-gs1-select-apply'),
-              onPressed: () =>
-                  close(selected.map((value) => '#$value').join('|')),
-              child: const Text('선택 적용'),
-            ),
-          ],
-        ),
+      builder: (context, close) => _BasicTextTemplateEditor(
+        initialValue: _controller.text,
+        keywords: [
+          for (final column in widget.columns)
+            (keyword: column.keyword, name: column.columnName, typeName: column.columnType.name),
+        ],
+        close: close,
+        label: '포함 GS1 AI 키워드',
+        maxLength: null,
+        keywordGuide: '연한 보라색: 포함된 GS1 AI 키워드 · 입력한 순서대로 조합됩니다.',
+        previewGuide: '포함 GS1 AI 키워드는 실제 AI 값으로 스캔값을 조합합니다.',
+        resolveBarcode: widget.resolveBarcode,
+        previewItems: widget.previewItems,
+        previewRenderer: widget.previewRenderer,
       ),
     );
     if (!mounted || result == null) return;
@@ -1892,7 +1907,7 @@ class _Gs1ContainFieldState extends State<_Gs1ContainField> {
           contentPadding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
           suffixIcon: IconButton(
             key: const Key('label-column-gs1-select'),
-            tooltip: 'GS1 AI 키워드 복수 선택',
+            tooltip: '키워드 삽입 및 포함 GS1 AI 키워드 편집',
             onPressed: widget.enabled ? _select : null,
             icon: const Icon(Icons.playlist_add, size: 20),
           ),
@@ -1915,6 +1930,7 @@ class _PropertyFields extends StatelessWidget {
     required this.previewColumns,
     required this.barcodePreviewItems,
     required this.barcodePreviewRenderer,
+    required this.normalizeGs1Column,
   });
 
   final TColumn column;
@@ -1926,6 +1942,7 @@ class _PropertyFields extends StatelessWidget {
   final List<TColumn> previewColumns;
   final List<LabelColumnBarcodePreviewItem> barcodePreviewItems;
   final FortuneBarcodeRenderer barcodePreviewRenderer;
+  final TColumn Function(TColumn) normalizeGs1Column;
 
   ItemCodeDataResult _resolveBarcodePreview(
     String template, LabelColumnBarcodePreviewItem item,
@@ -1933,13 +1950,18 @@ class _PropertyFields extends StatelessWidget {
     final specs = [
       for (final source in previewColumns) ItemCodeColumnSpec.fromColumn(source),
     ];
-    final spec = ItemCodeColumnSpec.fromColumn(
-      column.copyWith(userDefineBarcodeText: template),
-    );
+    final previewColumn = switch (column.columnType.code) {
+      TColumnType.TYPE_QR_CODE => column.copyWith(userDefineQRData: template),
+      TColumnType.TYPE_GS1_BARCODE =>
+        normalizeGs1Column(column.copyWith(containColumns: template)),
+      _ => column.copyWith(userDefineBarcodeText: template),
+    };
+    final spec = ItemCodeColumnSpec.fromColumn(previewColumn);
     String value(int id) => item.values[id] ?? '';
     final referenceAt = DateTime.now();
     return ItemCodeDataResolver(
       itemName: item.name,
+      gs1Definitions: Gs1AiDefinitions.values,
       columns: specs,
       columnValue: value,
       tokenColumnValue: (source) => itemCodeTokenColumnValue(
@@ -2102,7 +2124,23 @@ class _PropertyFields extends StatelessWidget {
             height: 36,
           ),
           _check('사용자 정의 data', column.useUserDefineQRData, (value) => onChanged(column.copyWith(useUserDefineQRData: value))),
-          _text('QR data', column.userDefineQRData, (value) => onChanged(column.copyWith(userDefineQRData: value))),
+          if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE)
+            _BasicTextTemplateField(
+              value: column.userDefineQRData,
+              keywords: textKeywords,
+              enabled: enabled,
+              onChanged: (value) => onChanged(column.copyWith(userDefineQRData: value)),
+              label: '사용자 정의 data',
+              maxLength: null,
+              fieldKey: const Key('label-column-qr-user-define-data'),
+              editKey: const Key('label-column-qr-data-keywords'),
+              previewGuide: '사용자 정의 data는 키워드의 실제 값으로 스캔값을 변경합니다.',
+              resolveBarcode: _resolveBarcodePreview,
+              previewItems: barcodePreviewItems,
+              previewRenderer: barcodePreviewRenderer,
+            )
+          else
+            _text('QR data', column.userDefineQRData, (value) => onChanged(column.copyWith(userDefineQRData: value))),
           _text('하단 text', column.userDefineQRText, (value) => onChanged(column.copyWith(userDefineQRText: value))),
           _text('나트륨 조합', column.natriumJoinString, (value) => onChanged(column.copyWith(natriumJoinString: value))),
           _integer('Pixel size', column.pixelSize, (value) => onChanged(column.copyWith(pixelSize: value))),
@@ -2141,6 +2179,9 @@ class _PropertyFields extends StatelessWidget {
             ],
             enabled: enabled,
             onChanged: (value) => onChanged(column.copyWith(containColumns: value)),
+            resolveBarcode: _resolveBarcodePreview,
+            previewItems: barcodePreviewItems,
+            previewRenderer: barcodePreviewRenderer,
           ),
         ];
       case TColumnType.TYPE_VALIDDATE:
