@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:label_manager/printing/printer_profiles.dart';
 import 'package:label_manager/printing/raw_printer_win32.dart';
 import 'package:label_manager/printing/windows_bitmap_printer.dart';
+import 'package:label_manager/printing/printer_driver_settings.dart';
 import 'package:printing/printing.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -16,6 +18,7 @@ void main() {
   final driverBytes = Uint8List.fromList([94, 67, 49, 13, 69, 13]);
   var rawCalls = 0;
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     captureDirectory = await Directory.systemTemp.createTemp('bitmap_request_');
     WindowsBitmapPrinter.debugCaptureDirectory = captureDirectory;
     rawCalls = 0;
@@ -50,6 +53,22 @@ void main() {
     widthAppendMm: 0,
     legacyPrinterType: type,
   );
+
+  test('saved app mode is attached to GoDEX jobs without changing print geometry', () async {
+    final mode = AppDriverMode(name: 'Godex G500', version: '12.8',
+        bytes: Uint8List.fromList([1, 2, 3]));
+    await PrinterDriverSettingsStore.save('Godex G500', mode);
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      final arguments = call.arguments as Map;
+      expect(arguments['appDriverMode'], mode.bytes);
+      expect(arguments['appDriverVersion'], '12.8');
+      expect(arguments['pageWidthMm'], 80);
+      expect(arguments['pageHeightMm'], 60);
+      return {'ok': true, 'prnBytes': driverBytes};
+    });
+    await printSample();
+    expect(rawCalls, 1);
+  }, skip: !Platform.isWindows);
 
   for (final changed in [true, false]) {
     test('driver preferences confirmation changed=$changed', () async {

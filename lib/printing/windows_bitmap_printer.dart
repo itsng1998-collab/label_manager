@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:label_manager/printing/godex_inverse_prn_transformer.dart';
 import 'package:label_manager/printing/label_sheet_print_job.dart';
 import 'package:label_manager/printing/printer_profiles.dart';
+import 'package:label_manager/printing/printer_driver_settings.dart';
 import 'package:label_manager/printing/raw_printer_win32.dart';
 import 'package:printing/printing.dart';
 
@@ -130,6 +131,7 @@ class WindowsBitmapPrinter {
         'Windows bitmap printing is only supported on Windows.',
       );
     }
+    final appMode = await PrinterDriverSettingsStore.load(printer.name);
     final arguments = <String, Object?>{
       'printerName': printer.name,
       'documentName': documentName,
@@ -141,6 +143,7 @@ class WindowsBitmapPrinter {
       'copies': copies,
       'widthAppendMm': widthAppendMm,
       'legacyPrinterType': legacyPrinterType.name,
+      ...?appMode?.toChannelMap(),
       'textDescriptors': [
         for (final descriptor in textDescriptors) descriptor.toChannelMap(),
       ],

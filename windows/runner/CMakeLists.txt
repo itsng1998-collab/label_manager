@@ -9,6 +9,7 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME} WIN32
   "flutter_window.cpp"
   "label_bitmap_print_channel.cpp"
+  "printer_driver_settings.cpp"
   "label_rtf_open_xml_channel.cpp"
   "main.cpp"
   "utils.cpp"
@@ -37,6 +38,7 @@ target_compile_definitions(${BINARY_NAME} PRIVATE "NOMINMAX")
 # dependencies here.
 target_link_libraries(${BINARY_NAME} PRIVATE flutter flutter_wrapper_app)
 target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE "prntvpt.lib" "ole32.lib" "oleaut32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
 set(LABEL_MANAGER_NATIVE_ROOT "${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/native")

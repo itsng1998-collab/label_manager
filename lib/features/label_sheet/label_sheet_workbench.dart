@@ -31,6 +31,8 @@ import 'package:label_manager/printing/label_printer_preferences.dart';
 import 'package:label_manager/printing/printer_profiles.dart';
 import 'package:label_manager/printing/raw_printer_win32.dart';
 import 'package:label_manager/printing/windows_bitmap_printer.dart';
+import 'package:label_manager/printing/printer_driver_settings.dart';
+import 'package:label_manager/widgets/printer_driver_settings_dialog.dart';
 import 'package:label_manager/utils/log_context.dart';
 import 'package:label_manager/utils/regression_debug_log.dart';
 import 'package:label_manager/widgets/snackbar.dart';
@@ -1151,6 +1153,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   String _printSelectedPrinterName = '';
   bool _printPdfSingleFile = true;
   bool _printDriverSettingsBusy = false;
+  final _pendingPrintDriverModes = <String, AppDriverMode>{};
 
   FortuneWorkbook get _baseWorkbook {
     final workbook =
@@ -2146,6 +2149,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
     );
     _printSettingsDialogContext = null;
     _rebuildPrintSettingsDialog = null;
+    _pendingPrintDriverModes.clear();
     if (mounted && _printSettingsDialogOpen) {
       setState(() {
         _printSettingsDialogOpen = false;
@@ -2204,6 +2208,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   }
 
   Future<void> _handleApplyPrintSettings() async {
+    if (_printDriverSettingsBusy) return;
     final settings = _currentPrintSettingsPreference();
     if (settings == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -2211,10 +2216,27 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
       );
       return;
     }
+    if (!await _savePendingPrintDriverMode()) return;
     await LabelPrinterPreferences.savePreferredPrintSettings(settings);
   }
 
+  Future<bool> _savePendingPrintDriverMode() async {
+    final name = _printSelectedPrinterName;
+    final mode = _pendingPrintDriverModes[name];
+    if (mode == null) return true;
+    try {
+      await PrinterDriverSettingsStore.save(name, mode);
+      _pendingPrintDriverModes.remove(name);
+      return true;
+    } catch (error) {
+      debugLog('appPrinterSettings save failed: $error');
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
+      return false;
+    }
+  }
+
   Future<void> _handleIssuePrintSettings() async {
+    if (_printDriverSettingsBusy) return;
     final printer = await _selectedPrintSettingsPrinter();
     if (!mounted) {
       return;
@@ -2246,6 +2268,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
       );
       return;
     }
+    if (!await _savePendingPrintDriverMode()) return;
     final dpi = await _printDpiForPrinter(printer);
     final metrics = LabelSheetPrintPageMetrics(
       labelWidthMm: physicalSize.widthMm,
@@ -2756,10 +2779,12 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   }
 
   void _closePrintSettingsDialog() {
+    if (_printDriverSettingsBusy) return;
     if (!_printSettingsDialogOpen) {
       return;
     }
     fortuneSheetDebugLog('label sheet print dialog close');
+    _pendingPrintDriverModes.clear();
     setState(() {
       _printSettingsDialogOpen = false;
     });
@@ -2791,7 +2816,12 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
     setState(() => _printDriverSettingsBusy = true);
     _rebuildPrintSettingsDialog?.call();
     try {
-      await WindowsBitmapPrinter.showPrinterPreferences(_printSelectedPrinterName);
+      final name = _printSelectedPrinterName;
+      final mode = await showPrinterDriverSettingsDialog(
+        context: context, printerName: name, orientation: _printOrientation,
+        pendingMode: _pendingPrintDriverModes[name],
+      );
+      if (mode != null) _pendingPrintDriverModes[name] = mode;
     } catch (error) {
       debugLog('printerPreferences UI failed: $error');
       if (mounted) {

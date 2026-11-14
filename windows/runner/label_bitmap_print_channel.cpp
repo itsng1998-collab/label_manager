@@ -5,6 +5,7 @@
 #include "inverse_text_geometry.h"
 #include "native_text_comparison.h"
 #include "native_text_device_layout.h"
+#include "printer_driver_settings.h"
 
 #include <flutter/encodable_value.h>
 #include <flutter/method_channel.h>
@@ -1933,6 +1934,103 @@ bool LoadPrinterPreferences(HANDLE printer, const std::wstring& printer_name,
   return true;
 }
 
+std::vector<uint8_t> AppPrinterMode(
+    const EncodableMap& args, HANDLE printer,
+    const std::wstring& printer_name,
+    const label_manager::PrinterDriverIdentity& identity) {
+  const auto found = args.find(EncodableValue("appDriverMode"));
+  if (found == args.end()) return {};
+  const auto* bytes = std::get_if<std::vector<uint8_t>>(&found->second);
+  const auto* name = StringArg(args, "appDriverName");
+  const auto* version = StringArg(args, "appDriverVersion");
+  if (!identity.supports_app_settings || bytes == nullptr || name == nullptr ||
+      version == nullptr || *name != identity.name || *version != identity.version) {
+    throw std::runtime_error(
+        "Saved app driver settings do not match installed driver; reload defaults");
+  }
+  label_manager::ValidateAppPrinterMode(*bytes);
+  const LONG required = DocumentPropertiesW(nullptr, printer,
+      const_cast<wchar_t*>(printer_name.c_str()), nullptr, nullptr, 0);
+  if (required <= 0 || bytes->size() != static_cast<size_t>(required)) {
+    throw std::runtime_error("Saved app driver settings size no longer matches");
+  }
+  return *bytes;
+}
+
+EncodableValue AppPrinterSettings(const EncodableMap& args,
+                                 const std::string& operation) {
+  HANDLE printer = nullptr;
+  try {
+    const auto* name = StringArg(args, "printerName");
+    if (name == nullptr || name->empty()) {
+      throw std::runtime_error("Printer name is required");
+    }
+    const auto printer_name = Utf8ToWide(*name);
+    if (!OpenPrinterW(const_cast<wchar_t*>(printer_name.c_str()), &printer,
+                      nullptr)) {
+      throw std::runtime_error("OpenPrinterW failed: " +
+                               std::to_string(GetLastError()));
+    }
+    const auto identity = label_manager::ReadPrinterDriverIdentity(printer);
+    if (!identity.supports_app_settings) {
+      ClosePrinter(printer);
+      return EncodableValue(EncodableMap{
+          {EncodableValue("ok"), EncodableValue(true)},
+          {EncodableValue("supported"), EncodableValue(false)}});
+    }
+    auto storage = AppPrinterMode(args, printer, printer_name, identity);
+    if (storage.empty()) {
+      std::string source;
+      if (!LoadPrinterPreferences(printer, printer_name, storage, source)) {
+        throw std::runtime_error("Could not load printer preferences");
+      }
+      const auto* mode = reinterpret_cast<DEVMODEW*>(storage.data());
+      storage.resize(static_cast<size_t>(mode->dmSize) + mode->dmDriverExtra);
+    }
+    bool changed = false;
+    if (operation == "editAppPrinterSettings") {
+      auto* mode = reinterpret_cast<DEVMODEW*>(storage.data());
+      const LONG outcome = DocumentPropertiesW(
+          GetActiveWindow(), printer,
+          const_cast<wchar_t*>(printer_name.c_str()), mode, mode,
+          DM_IN_BUFFER | DM_OUT_BUFFER | DM_IN_PROMPT);
+      if (outcome != IDOK && outcome != IDCANCEL) {
+        throw std::runtime_error("App-only driver preferences dialog failed");
+      }
+      if (outcome == IDCANCEL) {
+        ClosePrinter(printer);
+        return EncodableValue(EncodableMap{
+            {EncodableValue("ok"), EncodableValue(true)},
+            {EncodableValue("changed"), EncodableValue(false)}});
+      }
+      changed = true;
+    }
+    const auto* delta = StringArg(args, "deltaTicket");
+    if (operation == "updateAppPrinterSettings" &&
+        (delta == nullptr || delta->empty())) {
+      throw std::runtime_error("Driver settings update requires a PrintTicket");
+    }
+    auto snapshot = operation == "updateAppPrinterSettings" && delta != nullptr
+        ? label_manager::UpdateAppPrinterSettings(printer_name, storage, *delta)
+        : label_manager::ReadAppPrinterSettings(printer_name, storage);
+    ClosePrinter(printer);
+    printer = nullptr;
+    return EncodableValue(EncodableMap{
+        {EncodableValue("ok"), EncodableValue(true)},
+        {EncodableValue("supported"), EncodableValue(true)},
+        {EncodableValue("changed"), EncodableValue(changed)},
+        {EncodableValue("appDriverName"), EncodableValue(identity.name)},
+        {EncodableValue("appDriverVersion"), EncodableValue(identity.version)},
+        {EncodableValue("appDriverMode"), EncodableValue(snapshot.devmode)},
+        {EncodableValue("ticket"), EncodableValue(snapshot.ticket)},
+        {EncodableValue("capabilities"), EncodableValue(snapshot.capabilities)}});
+  } catch (const std::exception& error) {
+    if (printer != nullptr) ClosePrinter(printer);
+    return PrintResult(false, "appDriverSettings=true defaultsChanged=false",
+                       error.what());
+  }
+}
+
 EncodableValue ShowPrinterPreferences(const EncodableMap& args) {
   const auto* name = StringArg(args, "printerName");
   if (name == nullptr || name->empty()) {
@@ -2037,6 +2135,19 @@ EncodableValue PrintBitmap(const EncodableMap& args, bool file_only,
     return PrintResult(false, {}, "Could not load printer preferences");
   }
   auto* devmode = reinterpret_cast<DEVMODEW*>(devmode_storage.data());
+  if (args.find(EncodableValue("appDriverMode")) != args.end()) {
+    try {
+      auto mode = AppPrinterMode(
+          args, printer, printer_name,
+          label_manager::ReadPrinterDriverIdentity(printer));
+      devmode_storage = std::move(mode);
+      devmode = reinterpret_cast<DEVMODEW*>(devmode_storage.data());
+      preferences_source = "appOnly";
+    } catch (const std::exception& error) {
+      ClosePrinter(printer);
+      return PrintResult(false, "appDriverSettings=true", error.what());
+    }
+  }
   uint64_t preferences_hash = 14695981039346656037ULL;
   for (const auto byte : devmode_storage) {
     preferences_hash = (preferences_hash ^ byte) * 1099511628211ULL;
@@ -2541,8 +2652,11 @@ void RegisterLabelBitmapPrintChannel(flutter::FlutterEngine* engine) {
         const bool file_only = call.method_name() == "replayBitmapToFile";
         const bool render_prn = call.method_name() == "renderBitmapToPrn";
         const bool preferences = call.method_name() == "showPrinterPreferences";
+        const bool app_preferences = call.method_name() == "getAppPrinterSettings" ||
+            call.method_name() == "updateAppPrinterSettings" ||
+            call.method_name() == "editAppPrinterSettings";
         if (call.method_name() != "printBitmap" && !file_only && !render_prn &&
-          !preferences) {
+          !preferences && !app_preferences) {
           result->NotImplemented();
           return;
         }
@@ -2553,6 +2667,10 @@ void RegisterLabelBitmapPrintChannel(flutter::FlutterEngine* engine) {
         }
         if (preferences) {
           result->Success(ShowPrinterPreferences(*args));
+          return;
+        }
+        if (app_preferences) {
+          result->Success(AppPrinterSettings(*args, call.method_name()));
           return;
         }
         result->Success(render_prn ? RenderBitmapToPrn(*args)

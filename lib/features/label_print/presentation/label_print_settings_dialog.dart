@@ -5,7 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:label_manager/features/label_print/application/label_print_settings.dart';
 import 'package:label_manager/features/label_print/domain/label_print.dart';
 import 'package:label_manager/printing/raw_printer_win32.dart';
-import 'package:label_manager/printing/windows_bitmap_printer.dart';
+import 'package:label_manager/printing/printer_driver_settings.dart';
+import 'package:label_manager/widgets/printer_driver_settings_dialog.dart';
 import 'package:label_manager/widgets/blocking_modeless_dialog.dart';
 import 'package:label_manager/widgets/label_print_dialog_close_icon.dart';
 import 'package:label_manager/widgets/label_print_settings_panel.dart';
@@ -38,6 +39,7 @@ Future<LabelPrintSettingsSnapshot?> showLabelPrintSettingsDialog({
   var initialBackendResolveStarted = false;
   String? errorText;
   var driverSettingsBusy = false;
+  final pendingDriverModes = <String, AppDriverMode>{};
 
   try {
     return await showGeneralDialog<LabelPrintSettingsSnapshot>(
@@ -84,12 +86,17 @@ Future<LabelPrintSettingsSnapshot?> showLabelPrintSettingsDialog({
                 errorText = null;
               });
               try {
-                await WindowsBitmapPrinter.showPrinterPreferences(printerName);
+                final selectedName = printerName;
+                final mode = await showPrinterDriverSettingsDialog(
+                  context: context, printerName: selectedName,
+                  orientation: orientation, pendingMode: pendingDriverModes[selectedName],
+                );
+                if (mode != null) pendingDriverModes[selectedName] = mode;
               } catch (error) {
                 debugPrint('printerPreferences UI failed: $error');
                 if (context.mounted) {
                   setDialogState(() {
-                    errorText = '드라이버 설정을 열거나 저장하지 못했습니다.';
+                    errorText = '드라이버 설정을 열지 못했습니다: $error';
                   });
                 }
               } finally {
@@ -128,6 +135,7 @@ Future<LabelPrintSettingsSnapshot?> showLabelPrintSettingsDialog({
               });
             },
             onSelectPrinter: () async {
+              if (driverSettingsBusy) return;
               final selected = Platform.isWindows
                   ? await RawPrinterWin32.showPrinterSetupDialog(
                       initialPrinterName: printerName,
@@ -150,9 +158,9 @@ Future<LabelPrintSettingsSnapshot?> showLabelPrintSettingsDialog({
             },
             onClose: () => Navigator.of(dialogContext).pop(),
             errorText: errorText,
-            onApply: printerName.isEmpty
+            onApply: printerName.isEmpty || driverSettingsBusy
                 ? null
-                : () {
+                : () async {
                     final settings = parseLabelPrintSettingsSnapshot(
                       printerName: printerName,
                       leftMargin: leftMargin.text,
@@ -172,7 +180,17 @@ Future<LabelPrintSettingsSnapshot?> showLabelPrintSettingsDialog({
                       });
                       return;
                     }
-                    Navigator.of(dialogContext).pop(settings);
+                    setDialogState(() => driverSettingsBusy = true);
+                    try {
+                      final mode = pendingDriverModes[printerName];
+                      if (mode != null) await PrinterDriverSettingsStore.save(printerName, mode);
+                      if (dialogContext.mounted) Navigator.of(dialogContext).pop(settings);
+                    } catch (error) {
+                      debugPrint('appPrinterSettings save failed: $error');
+                      if (context.mounted) setDialogState(() => errorText = '$error');
+                    } finally {
+                      if (context.mounted) setDialogState(() => driverSettingsBusy = false);
+                    }
                   },
             ),
           );

@@ -377,3 +377,21 @@ finally { Remove-Item Env:LABEL_MANAGER_DEBUG_PRINT_FILE -ErrorAction SilentlyCo
 실제 앱 캡처 검증: `actual_app_v109.prn`에서 두 역상 clip의 흰 손실0/증가0/차이0을
 확인했다. 참조 페이지 PNG와 실제 앱 PNG의 차이는 역상 밖1픽셀이다.
 파일 대상과 USB 실제 전송이 같은지는 이 결과만으로 증명되지 않는다.
+
+# G500 앱 전용 드라이버 설정 검사
+
+`printer_driver_settings_test`는 production Windows 채널을 사용해 설치된 G500 드라이버의 용지 측정값과 속도 4종 × 어두움 20단계의 실제 변환 결과를 검사합니다. 마지막 조합은 임시 PRN 파일로만 생성하여 속도/어두움 명령과 앱 전용 설정 사용을 확인합니다. Windows 프린터 기본값 불변 및 드라이버 버전 불일치 거부도 검사하며 실물 인쇄는 하지 않습니다.
+
+기존 CMake 빌드 디렉터리에서 다음 타깃을 빌드/실행합니다. 생성된 Flutter Windows wrapper와 로컬 FreeType 헤더가 필요합니다.
+
+```powershell
+cmake --build <build-dir> --config Debug --target printer_driver_settings_test
+& '<build-dir>\Debug\printer_driver_settings_test.exe' '<설치된 G500 큐 이름>'
+```
+
+선택적으로 아직 존재하지 않는 캡처 파일 경로를 두 번째 인수로 지정하면 드라이버 기능/현재값을 저장합니다. 같은 파일을 Flutter 실제 기능 정보 UI 검사에 전달할 수 있습니다.
+
+```powershell
+& '<build-dir>\Debug\printer_driver_settings_test.exe' '<설치된 G500 큐 이름>' 'C:\temp\g500-settings.bin'
+flutter test --no-pub --dart-define=G500_DRIVER_CAPTURE=C:\temp\g500-settings.bin test\printer_driver_settings_test.dart --concurrency=1
+```
