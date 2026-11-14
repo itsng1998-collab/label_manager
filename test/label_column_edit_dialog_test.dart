@@ -18,6 +18,7 @@ import 'package:label_manager/features/label_column/domain/label_column_edit.dar
 import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
+import 'package:label_manager/features/label_print/domain/item_code_data_resolver.dart';
 import 'package:label_manager/features/label_column/presentation/label_column_edit_dialog.dart';
 import 'package:label_manager/features/label_sheet/presentation/common_label_manage.dart';
 import 'package:label_manager/widgets/blocking_modeless_dialog.dart';
@@ -1291,6 +1292,179 @@ void main() {
         ),
       ),
       returnsNormally,
+    );
+  });
+
+  for (final usePicker in [false, true]) {
+    testWidgets(
+      'GS1 multiple keywords ${usePicker ? 'selection' : 'adjacent input'} saves ordered AI data',
+      (tester) async {
+        LabelColumnSaveCommand? saved;
+        TColumnType.datas = [baseType, gs1AiColumnType, gs1BarcodeColumnType];
+        await tester.binding.setSurfaceSize(const Size(1300, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+        final ai1 = _column(
+          140792,
+          'GS1AI1',
+        ).copyWith(columnType: gs1AiColumnType);
+        final ai2 = _column(
+          140794,
+          'GS1AI2',
+          order: 2,
+        ).copyWith(columnType: gs1AiColumnType, gs1ai: '10');
+        final barcode = _column(
+          140793,
+          'GS1BAR',
+          order: 3,
+        ).copyWith(columnType: gs1BarcodeColumnType, containColumns: '140792|');
+        await _pumpDialog(
+          tester,
+          columns: [ai1, ai2, barcode],
+          onSave: (command) async => saved = command,
+        );
+        await _tapVisible(tester, find.text('GS1BAR').last);
+        final field = find.byKey(
+          const Key('label-column-gs1-contain-keywords'),
+        );
+        await tester.ensureVisible(field);
+        if (usePicker) {
+          final picker = find.byKey(const Key('label-column-gs1-select'));
+          await tester.tap(picker);
+          await tester.pump();
+          final ai1Check = find.byKey(
+            const ValueKey('gs1-contain-select:GS1AI1'),
+          );
+          final ai2Check = find.byKey(
+            const ValueKey('gs1-contain-select:GS1AI2'),
+          );
+          expect(tester.widget<CheckboxListTile>(ai1Check).value, isTrue);
+          expect(
+            find.byKey(const ValueKey('gs1-contain-select:GS1BAR')),
+            findsNothing,
+          );
+          await tester.tap(ai2Check);
+          await tester.pump();
+          await tester.tap(find.widgetWithText(TextButton, '취소').last);
+          await tester.pump();
+          expect(
+            tester.widget<TextFormField>(field).controller!.text,
+            '#GS1AI1',
+          );
+
+          await tester.tap(picker);
+          await tester.pump();
+          expect(tester.widget<CheckboxListTile>(ai2Check).value, isFalse);
+          await tester.tap(ai1Check);
+          await tester.pump();
+          await tester.tap(ai2Check);
+          await tester.pump();
+          await tester.tap(ai1Check);
+          await tester.pump();
+          await tester.tap(
+            find.byKey(const Key('label-column-gs1-select-apply')),
+          );
+          await tester.pump();
+          expect(
+            tester.widget<TextFormField>(field).controller!.text,
+            '#GS1AI2|#GS1AI1',
+          );
+        } else {
+          await tester.enterText(field, ' #gs1ai2#GS1AI1|#GS1AI2 ');
+        }
+        await _tapVisible(
+          tester,
+          find.byKey(const Key('label-column-property-apply')),
+        );
+        expect(
+          tester.widget<TextFormField>(field).controller!.text,
+          '#GS1AI2|#GS1AI1',
+        );
+        await tester.tap(find.byKey(const Key('label-column-main-save')));
+        await tester.pump();
+        await tester.pump();
+        await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+        await tester.pump();
+        await tester.pump();
+        final updated = saved!.updatedColumns.single.column;
+        expect(updated.containColumns, '140794|140792|');
+        final statement = LabelColumnSaveDao.buildSaveStatement(
+          saved!,
+          const LabelColumnSchemaCapabilities(
+            hasCoreSchema: true,
+            hasMainMissingKeywordCheck: false,
+            hasContentEditable: false,
+            hasUpdateContent: false,
+            hasStatusData: false,
+          ),
+        );
+        expect(
+          statement.params['commandXml'],
+          contains(
+            '<containValues><value>140794</value><value>140792</value></containValues>',
+          ),
+        );
+        final spec = ItemCodeColumnSpec.fromColumn(updated);
+        final resolved = ItemCodeDataResolver(
+          itemName: 'TEST',
+          columns: [
+            ItemCodeColumnSpec.fromColumn(ai1),
+            ItemCodeColumnSpec.fromColumn(ai2),
+            spec,
+          ],
+          columnValue: (id) => id == ai1.columnId ? '08809357930266' : 'LOT-A',
+          gs1Definitions: const {
+            '01': Gs1AiDefinition(
+              code: '01',
+              name: 'GTIN',
+              content: '',
+              dataFormat: 'N2+N14',
+              dataFormatType: 0,
+              needsFnc1: false,
+            ),
+            '10': Gs1AiDefinition(
+              code: '10',
+              name: 'LOT',
+              content: '',
+              dataFormat: 'N2+X..20',
+              dataFormatType: 0,
+              needsFnc1: true,
+            ),
+          },
+        ).resolve(spec);
+        expect(resolved.error, isNull);
+        expect(resolved.data, '10LOT-A\u001d0108809357930266');
+      },
+    );
+  }
+
+  testWidgets('GS1 adjacent input still rejects an unknown AI keyword', (
+    tester,
+  ) async {
+    TColumnType.datas = [baseType, gs1AiColumnType, gs1BarcodeColumnType];
+    await tester.binding.setSurfaceSize(const Size(1300, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpDialog(
+      tester,
+      columns: [
+        _column(1, 'GS1AI1').copyWith(columnType: gs1AiColumnType),
+        _column(
+          2,
+          'GS1BAR',
+          order: 2,
+        ).copyWith(columnType: gs1BarcodeColumnType),
+      ],
+    );
+    await _tapVisible(tester, find.text('GS1BAR').last);
+    final field = find.byKey(const Key('label-column-gs1-contain-keywords'));
+    await tester.ensureVisible(field);
+    await tester.enterText(field, '#GS1AI1#UNKNOWN');
+    await _tapVisible(
+      tester,
+      find.byKey(const Key('label-column-property-apply')),
+    );
+    expect(
+      find.textContaining('GS1 AI 키워드를 찾을 수 없습니다: #UNKNOWN'),
+      findsOneWidget,
     );
   });
 

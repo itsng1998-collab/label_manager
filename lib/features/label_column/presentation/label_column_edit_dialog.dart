@@ -323,9 +323,7 @@ class _LabelColumnEditDialogState extends State<LabelColumnEditDialog> {
         )
         .toList();
     final values = <String>[];
-    for (final rawValue in column.containColumns.split('|')) {
-      final value = rawValue.trim();
-      if (value.isEmpty) continue;
+    for (final value in _gs1ContainTokens(column.containColumns)) {
       final numericId = int.tryParse(value);
       if (numericId != null) {
         values.add('$numericId');
@@ -1783,6 +1781,128 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
   );
 }
 
+Iterable<String> _gs1ContainTokens(String value) => value
+    .split(RegExp(r'\||(?=#)'))
+    .map((token) => token.trim())
+    .where((token) => token.isNotEmpty);
+
+class _Gs1ContainField extends StatefulWidget {
+  const _Gs1ContainField({
+    required this.value,
+    required this.columns,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String value;
+  final List<TColumn> columns;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  State<_Gs1ContainField> createState() => _Gs1ContainFieldState();
+}
+
+class _Gs1ContainFieldState extends State<_Gs1ContainField> {
+  late final _controller = TextEditingController(text: widget.value);
+
+  @override
+  void didUpdateWidget(covariant _Gs1ContainField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller.text != widget.value) {
+      _controller.text = widget.value;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Future<void> _select() async {
+    final selected = _gs1ContainTokens(_controller.text)
+        .map((value) => value.replaceFirst(RegExp(r'^#'), '').toUpperCase())
+        .toSet()
+        .toList();
+    final result = await showBlockingModelessOverlayDialog<String>(
+      context: context,
+      onEscape: () => null,
+      builder: (context, close) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('포함 GS1 AI 키워드 선택'),
+          content: SizedBox(
+            width: 400,
+            height: MediaQuery.sizeOf(context).height * 0.45,
+            child: widget.columns.isEmpty
+                ? const Center(child: Text('등록된 GS1 AI 키워드가 없습니다.'))
+                : ListView(
+                    children: [
+                      const Text('선택한 순서로 조합됩니다.'),
+                      for (final column in widget.columns)
+                        CheckboxListTile(
+                          key: ValueKey('gs1-contain-select:${column.keyword}'),
+                          title: Text('#${column.keyword}'),
+                          subtitle: Text(column.columnName),
+                          value: selected.contains(
+                            column.keyword.trim().toUpperCase(),
+                          ),
+                          onChanged: (checked) => setDialogState(() {
+                            final keyword = column.keyword.trim().toUpperCase();
+                            if (checked == true) {
+                              selected.add(keyword);
+                            } else {
+                              selected.remove(keyword);
+                            }
+                          }),
+                        ),
+                    ],
+                  ),
+          ),
+          actions: [
+            TextButton(onPressed: () => close(null), child: const Text('취소')),
+            FilledButton(
+              key: const Key('label-column-gs1-select-apply'),
+              onPressed: () =>
+                  close(selected.map((value) => '#$value').join('|')),
+              child: const Text('선택 적용'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+    widget.onChanged(result);
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 4),
+    child: SizedBox(
+      height: 40,
+      child: TextFormField(
+        key: const Key('label-column-gs1-contain-keywords'),
+        controller: _controller,
+        enabled: widget.enabled,
+        style: const TextStyle(fontSize: 13),
+        decoration: InputDecoration(
+          labelText: '포함 GS1 AI 키워드',
+          border: const OutlineInputBorder(),
+          isDense: true,
+          contentPadding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
+          suffixIcon: IconButton(
+            key: const Key('label-column-gs1-select'),
+            tooltip: 'GS1 AI 키워드 복수 선택',
+            onPressed: widget.enabled ? _select : null,
+            icon: const Icon(Icons.playlist_add, size: 20),
+          ),
+        ),
+        onChanged: widget.onChanged,
+      ),
+    ),
+  );
+}
+
 class _PropertyFields extends StatelessWidget {
   const _PropertyFields({
     super.key,
@@ -2013,11 +2133,14 @@ class _PropertyFields extends StatelessWidget {
       case TColumnType.TYPE_GS1_BARCODE:
         return [
           _barcodeDropdown(),
-          _text(
-            '포함 GS1 AI 키워드',
-            gs1ContainKeywords,
-            (value) => onChanged(column.copyWith(containColumns: value)),
-            key: const Key('label-column-gs1-contain-keywords'),
+          _Gs1ContainField(
+            value: gs1ContainKeywords,
+            columns: [
+              for (final source in previewColumns)
+                if (source.columnType.code == TColumnType.TYPE_GS1_AI) source,
+            ],
+            enabled: enabled,
+            onChanged: (value) => onChanged(column.copyWith(containColumns: value)),
           ),
         ];
       case TColumnType.TYPE_VALIDDATE:

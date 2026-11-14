@@ -1,5 +1,13 @@
 # SESSION HANDOFF
 
+## 완료 검증: GS1 AI 복수 키워드 선택 (1.8.41)
+- 사용자 material_ui 전환을 직접 하지 않았다고 확인. 09:53경 변경 발생, 이 세션에 전환 실행 기록 없음·변경 주체 미확인. 사용자 승인으로 전환만 선별복구 및 GS1 재개. 121파일 import 치환(5파일 show한정 포함)/중복 main import·zoom 오변환·manifest 의존성 제거. root/fortune offline pub get으로 material_ui 및 불필요 전환 의존성 제거, 기존 app.dart/lock4개 변경 및 GS1 작업 보존. 전환흔적 코드/manifest/lock 없음 확인.
+- 제출1.8.22 이미지/로그 확인. 포함목록의 `|` 전용 분리로 #GS1AI1#GS1AI2를 하나로 해석함. 사용자 승인 범위: GS1 복수 선택 UI + 연속#키워드 입력 지원, 2D 사용자정의 UI 제외.
+- GS1 AI 체크목록 복수선택(선택순서 유지·취소 시 불변), controller 동기화 필드, shared 연속#키워드 분리 추가. 기존 목록ID/신규키워드 저장 계약 유지. 운영DB/실물인쇄 미실행.
+- 기존 단일키워드1/1·새 회귀3/3 통과(복수선택/취소/AI만표시/연속입력/중복·대소문자/저장ID순서/SQL XML/가변AI FNC1조합/없는키워드 오류). 최초 새 회귀의 실패는 fixture AI정의 미제공·DB dataFormat prefix 누락으로 수정. 변경2Dart analyze 오류·경고 없음, 기존 material import info2.
+- 신규블록만 포맷 후 editor/save/resolver/zoom 전체112/112·native GS1 6/6 통과. 변경2Dart 및 복구한zoom/settings analyze 오류·경고 없음(기존 material info4), git diff --check 통과. compile 실패했던 material_ui 전환은 복구됐으며 모든 전환소스가 HEAD와 같아 기능커밋에 별도source 변경 없음.
+- 1.8.40→1.8.41 PATCH(국소 GS1 포함목록 UI/입력 수정, DB/저장/API 호환 유지), README 반영. 관련5파일 분리stage/커밋 진행, app.dart/기존 lock4개는 계속 제외.
+
 ## 완료: GS1이 일반 바코드로 인식 (1.8.40)
 - 제출 로그의 실제120×60.0189 geometry 검증 완료. GS1-128 최소 bitmap 폭138 보존(배치 폭120/높이60/막대38 유지·caption X비율 보정), DM quiet zone 1module 추가. 작은 DM의 Dart 감지 실패는 독립 native가 전체 caption 포함 PNG를 정확한 GS1 HRI로 읽는 것과 구분함. 불필요한 DM 정수배 확대 실험은 제거. 120px 회귀는 native 전용, 큰 크기 회귀에서 AIM3종 직접확인 유지.
 - 제출 로그1.8.22/이미지의 Data Matrix ]d1→정상]d2 확인. resolver는 AI/값/구분자를 조합하지만 GS1 여부가 renderer에 전달되지 않으며 flutter_zxing EncodeParams에는 GS1 모드가 없음.
