@@ -96,6 +96,9 @@ if (-not (Test-Path -LiteralPath $issPathCandidate)) {
 $absIss = (Resolve-Path -LiteralPath $issPathCandidate).Path
 Write-Host "[INFO] ISS: $absIss"
 
+. (Join-Path $scriptDir 'tools\installer_prerequisites.ps1')
+Ensure-WindowsInstallerPrerequisites -ProjectRoot $scriptDir
+
 # ----- 5) 출력 폴더/로그 경로 준비 -----
 $absOut = Resolve-ProjectPath $OutputDir
 if (-not (Test-Path -LiteralPath $absOut)) { New-Item -ItemType Directory -Path $absOut | Out-Null }

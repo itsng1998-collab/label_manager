@@ -1,5 +1,14 @@
 # SESSION HANDOFF
 
+## 완료: 설치 대상 PC의 ODBC 누락 보완 (1.9.1)
+- 제출 이미지의 앱 버전은1.8.22·서버 접속 실패 일반 메시지만 표시되어 실제 원인은 로그 없이 확정할 수 없음. 현재 ISS에는 ODBC 검사·설치가 없고 앱은 x64 ODBC Driver18 우선/IM002일 때17 fallback을 사용함.
+- 사용자 확정: 앱의 사용자별 비승격 설치 유지, ODBC가 없을 때만 별도 관리자 승인(UAC), Microsoft 설치 파일을 설치 프로그램에 동봉하여 대상 PC 다운로드 없이 설치.
+- Microsoft 공식 한국어 ODBC18.7.1.1 x64/ARM64 MSI를 다운로드해 Microsoft 서명·버전·아키텍처 확인.18.7부터 VC재배포 사전설치 불필요(공식문서). 고정SHA256 다운로드/캐시 검증 및 동봉, 64비트등록·DLL 확인, 별도runas MSI full UI(사용자 라이선스동의), 취소/실패/등록누락 차단·재부팅시 앱자동실행 차단 구현. 앱 DB 연결 코드는 불변.
+- 1.9.0→1.9.1 PATCH(설치 누락 전제조건 보완·기존 앱/DB/API 호환). PowerShell7/5.1 각각 격리 패키징·실제ISCC·production Pascal 부작용모의 실행59검사 최종 통과. 실제64비트등록 계약·18/17 재사용·손상18·x64/ARM64·해시불일치·UAC/마법사 취소·설치후등록누락·3010/1641·무인설치 차단을 검사. PS5.1의 native 오류 출력은 ToString으로 수집하여 임의 줄바꿈에 의한 assertion 실패 제거.
+- 실제 Windows x64 Release build 성공·EXE FileVersion/ProductVersion1.9.1 확인, 공식CRT 수집·bundle검증 및 version.txt 갱신. flutter_zxing C++ 경고는 있으나 빌드 성공. 실제 Inno7.1.1 패키징 성공: `installer\Setup_LabelManager_v1.9.1.exe`·ZIP·SHA256 생성. ZIP 내 단일EXE/크기·체크섬 재확인.
+- ZIP SHA256: `8C0737F4A6723FD0F8D17384EF3AE5B9BE5CB8152625C842B7F9DE4078A18594`. MSI 캐시는 다음 오프라인 패키징용으로 보존. 개발 PC의 시스템 드라이버 설치·제거/운영DB 접속은 하지 않음. 기존 app.dart/lock4개 변경 보존·제외. 관련7파일 분리커밋 진행, push 없음.
+- 다음 사용자 확인: 일반 사용자 PC에서1.9.1 설치→ODBC 미설치 시 별도 관리자 승인/Microsoft 사용조건 동의·설치 완료→앱 로그인/접속 확인. 실제 클린PC의 UAC·ODBC 설치/ARM64 기기/네트워크·서버 연결은 이 개발 환경에서 직접 검증하지 않았음. 드라이버 준비 후에도 실패하면 SQLSTATE가 있는 앱 로그로 별도 원인 확인 필요.
+
 ## 완료: G500 드라이버 전용 설정 화면 (1.9.0)
 - 사용자 이미지2장 확인. 라벨출력 프린터 설정에서 G500의 페이지 설정(노출된 라이너 너비/방향/효과), 디더링, 용지·옵션 전체를 별도 앱 UI로 제어하고 향후 일부 기종 확장 요청.
 - 기존 속성 버튼은 DocumentProperties 대화상자 결과를 SetPrinter level9(현재 Windows 사용자 기본값)에 저장. 새 G500 경로는 앱 전용으로 분리하고 기존 앱의 용지 크기/방향/매수 우선순위를 유지함.

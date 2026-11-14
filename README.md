@@ -199,7 +199,7 @@ Flutter 기반 레이블 관리 도구입니다. Windows 환경에서 실행되�
 
 ## 시작하기
 1. Windows 10/11 환경에서 PowerShell 5.1 이상과 winget 사용 가능 여부를 확인합니다.
-2. Windows ODBC Driver를 설치합니다.
+2. 개발 PC에는 64비트 Microsoft ODBC Driver 18 또는 17을 설치합니다. 배포 설치 프로그램은 대상 PC의 드라이버 누락을 감지하여 동봉한 설치 마법사로 연결합니다.
 3. 배포 작성 시 Inno Setup은 패키징 스크립트가 미설치를 감지하여 자동 설치합니다. 수동 설치는 https://jrsoftware.org/isdl.php 에서 할 수 있습니다.
 4. VS Code에서 `Flutter: Prepare SDK and Packages` 작업을 실행하면 Git/Flutter SDK/패키지를 감지하고 누락분을 준비합니다.
 5. Windows F5 실행 또는 빌드 시 C++/CMake/Windows SDK/FreeType 등 해당 작업에 필요한 의존성을 준비합니다.
@@ -234,16 +234,19 @@ if ($LASTEXITCODE -eq 0) { .\inno_setup_installer.ps1 }
 
 - 1단계는 루트 앱만 **Release / Windows x64**로 빌드하고 VS2022의 공식 Microsoft C++ x64 재배포 DLL을 Release 폴더에 수집합니다. 필수 파일·EXE 버전·아키텍처 검증이 성공한 뒤에만 `version.txt`를 갱신합니다. `third_party`는 앱 의존성으로 빌드되며 별도 Windows 앱 빌드를 실행하지 않습니다.
 - 2단계는 프로젝트·버전 파일·Release EXE의 버전 일치를 검사하고 기존 **Inno Setup 7 또는 6.3 이상**으로 설치 프로그램을 만듭니다. 자동 탐색은 7을 우선하고, 6만 있으면 재설치 없이 사용합니다. 둘 다 없으면 공식 **7.1.1 x64** 설치 파일을 HTTPS로 내려받아 고정 SHA256을 확인한 뒤 `%LOCALAPPDATA%\Programs\Inno Setup 7`에 현재 사용자 전용 무인 설치하고 패키징을 자동 재개합니다. `winget`은 필요 없으며 최초 다운로드에는 인터넷이 필요합니다. 다운로드·해시·설치 실패 또는 설치 후 컴파일러 누락 시 중단합니다. `-IsccPath`를 명시하면 해당 경로만 사용하며 잘못된 경로를 자동 설치로 대체하지 않습니다.
+- 같은 단계에서 Microsoft 공식 한국어 **ODBC Driver 18.7.1.1 x64/ARM64 MSI**를 내려받아 고정 SHA256을 확인하고 설치 프로그램에 동봉합니다. `.tmp\installer_prerequisites`의 정상 캐시는 재사용하므로 최초 준비 이후에는 다운로드가 필요 없습니다. 캐시 또는 다운로드의 해시가 다르면 패키징을 중단하며, 손상된 캐시는 해당 파일을 제거한 뒤 다시 준비합니다. ISS를 직접 컴파일하려면 먼저 이 준비 단계를 완료해야 합니다. 18.7은 [Microsoft 안내](https://learn.microsoft.com/en-us/sql/connect/odbc/download-odbc-driver-for-sql-server)에 따라 별도 Visual C++ 재배포 패키지 사전 설치가 필요하지 않습니다. 앱의 기존 CRT DLL 동봉은 유지합니다.
 - `installer` 폴더에 `Setup_LabelManager_v<버전>.exe`, ZIP, ZIP의 SHA256, 컴파일 로그를 보존합니다. `-NoZip`은 ZIP 생성을 생략합니다. 예상 EXE가 없으면 과거 EXE를 대신 배포하지 않고 실패합니다.
-- 앱 설치 대상은 **Windows 10/11 x64 호환 환경**이며, 관리자 권한 없이 `%LOCALAPPDATA%\Label Manager`에 사용자별 설치합니다. 같은 AppId와 사용자 계정으로 업데이트하며 시작 메뉴·바탕화면 바로가기를 생성합니다. 제거 시 사용자 설정/데이터를 강제로 삭제하지 않습니다.
+- 앱 설치 대상은 **Windows 10/11 x64 호환 환경**이며, 앱은 기존처럼 `%LOCALAPPDATA%\Label Manager`에 사용자별 비승격 설치합니다. 필수 ODBC가 없을 때만 별도의 Microsoft 설치 마법사에 관리자 승인(UAC)이 필요합니다. 다른 관리자 계정으로 승인해도 앱의 설치 사용자/경로는 바뀌지 않습니다. 같은 AppId와 사용자 계정으로 업데이트하며 시작 메뉴·바탕화면 바로가기를 생성합니다. 제거 시 사용자 설정/데이터를 강제로 삭제하지 않습니다.
 - 이전 설치 스크립트는 AppId에 여분의 닫는 괄호와 인라인 주석이 있었습니다. 이미 배포한 설치본은 제거 레지스트리 키가 수정된 GUID와 같은지 먼저 확인해야 하며, 다르면 기존 버전을 제거한 뒤 새 버전을 설치합니다. 기존 배포판에 대한 실제 업데이트는 별도 검증 대상입니다.
-- 대상 PC에 **Microsoft ODBC Driver 17 이상**을 별도로 설치해야 합니다. 프린터 드라이버, DB 연결 정보와 접근 권한도 별도 준비 대상이며 설치 프로그램에 포함되지 않습니다. CRT DLL은 설치 프로그램에 포함하므로 대상 PC의 System32에서 복사하지 않습니다.
-- 자동 검증: `pwsh -NoProfile -File tools/test_windows_release.ps1`. Windows PowerShell 5.1에서는 `powershell -NoProfile -File tools/test_windows_release.ps1`을 사용합니다. 격리 폴더에서 빌드/패키징 실패 처리와 ZIP/해시, 실제 Inno 컴파일, Inno 자동 설치의 모의 오류·재개 흐름을 검사합니다. 기존 Visual Studio/CMake로 실제 Godex C# helper를 컴파일해 잘못된 native LIB 경고 제거·x86·실패전파를 검증하며, 인자 없는 실행의 사용법 오류만 확인합니다. 앱 실행·DB 접속·프린터 호출·실제 설치는 수행하지 않습니다.
+- 대상 PC의 **64비트 ODBC Driver 18 또는 17 등록과 드라이버 DLL 존재**를 확인하여 기존 드라이버가 있으면 설치/업그레이드를 생략합니다. 32비트 드라이버만 있는 경우는 충족으로 보지 않습니다. 손상된 18 등록은 앱의 17 fallback을 막을 수 있으므로 복구 설치가 필요하다고 처리합니다. 드라이버가 없으면 Windows 아키텍처에 맞는 동봉 MSI의 해시를 다시 확인하고 Microsoft 설치 마법사를 실행합니다. 사용조건 동의는 이 마법사에서 사용자가 직접 진행하며 자동 동의하지 않습니다.
+- 관리자 승인/드라이버 설치 취소·실패 또는 설치 후 등록 누락이면 앱 설치도 중단합니다. 재부팅이 필요한 성공은 앱 자동 실행을 생략하고 재부팅을 안내합니다. 재부팅 전 등록이 완료되지 않으면 앱 설치도 중단하고 재부팅 후 재실행해야 합니다. ODBC MSI 로그는 `%LOCALAPPDATA%\Label Manager\InstallerLogs`에 남습니다. 무인 설치는 ODBC가 미리 설치된 PC에서만 허용하며, 누락 상태이면 일반 설치를 먼저 실행하라는 오류로 중단합니다. ODBC는 공유 시스템 구성요소이므로 앱 제거 시 제거하지 않습니다.
+- 대상 PC의 인터넷 다운로드는 필요 없지만 실제 서버 연결에는 정상 네트워크·DB 접속 설정/권한이 필요합니다. 프린터 드라이버는 별도 준비 대상입니다. 일반적인 “서버 접속 실패” 메시지만으로 ODBC 누락을 확정할 수는 없으며, 드라이버 준비 후에도 실패하면 앱 로그의 SQLSTATE/연결 오류를 확인해야 합니다. CRT DLL은 대상 PC의 System32에서 복사하지 않습니다.
+- 자동 검증: `pwsh -NoProfile -File tools/test_windows_release.ps1`. Windows PowerShell 5.1에서는 `powershell -NoProfile -File tools/test_windows_release.ps1`을 사용합니다. 격리 폴더에서 빌드/패키징 실패 처리와 ZIP/해시, 실제 Inno 컴파일, Inno 자동 설치의 모의 오류·재개 흐름을 검사합니다. 실제 production Pascal 코드를 부작용만 모의 처리한 Inno 실행기로 검사하여 드라이버 재사용/누락/해시/승인·설치 취소/재부팅/아키텍처 선택을 검증합니다. 기존 Visual Studio/CMake로 실제 Godex C# helper를 컴파일해 잘못된 native LIB 경고 제거·x86·실패전파를 검증하며, 인자 없는 실행의 사용법 오류만 확인합니다. 앱 실행·DB 접속·프린터 호출·실제 드라이버 설치는 수행하지 않습니다.
 - EXE 코드 서명은 구성되어 있지 않습니다. 외부 배포 시 SmartScreen 경고가 발생할 수 있으며, 클린 PC의 설치·업데이트·제거와 실제 프린터 출력은 별도 확인이 필요합니다.
 
 ## 배포 작성 (Android) - 현재 미지원 (추후 지원 예정)
 1. build_android.ps1
 
 ## 참고
-- ODBC 드라이버는 Microsoft ODBC Driver 17 이상을 권장합니다.
+- 앱은 64비트 Microsoft ODBC Driver 18을 우선 사용하고, 18이 없다는 IM002 오류일 때만 17을 사용합니다. 다른 메이저 버전이나 32비트 드라이버만 설치한 환경은 지원하지 않습니다.
 - FFI 문서: https://dart.dev/guides/libraries/c-interop

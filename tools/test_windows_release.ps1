@@ -31,9 +31,20 @@ function Invoke-Packaging {
 try {
     [void](New-Item (Join-Path $temp 'tools') -ItemType Directory -Force)
     foreach ($relative in @('build_windows.ps1', 'flutter.ps1', 'inno_setup_installer.ps1',
-        'inno_setup_installer.iss', 'tools\windows_release.ps1', 'tools\inno_setup_tools.ps1', 'tools\build_environment.ps1')) {
+        'inno_setup_installer.iss', 'tools\windows_release.ps1', 'tools\inno_setup_tools.ps1',
+        'tools\installer_prerequisites.ps1', 'tools\build_environment.ps1')) {
         Copy-Item (Join-Path $projectRoot $relative) (Join-Path $temp $relative)
     }
+    $prerequisites = Join-Path $temp '.tmp\installer_prerequisites'
+    [void](New-Item $prerequisites -ItemType Directory -Force)
+    foreach ($architecture in @('x64', 'arm64')) {
+        [System.IO.File]::WriteAllText((Join-Path $prerequisites "msodbcsql18_$architecture.msi"), 'ODBC fixture', $utf8)
+    }
+    $fixtureHash = (Get-FileHash (Join-Path $prerequisites 'msodbcsql18_x64.msi') -Algorithm SHA256).Hash
+    $fixtureIss = Join-Path $temp 'inno_setup_installer.iss'
+    $iss = Get-Content -LiteralPath $fixtureIss -Raw -Encoding UTF8
+    $iss = $iss -replace '(?m)(^#define Odbc(?:X64|Arm64)SHA256 )"[^"]+"', ('$1"' + $fixtureHash + '"')
+    [System.IO.File]::WriteAllText($fixtureIss, $iss, $utf8)
     . (Join-Path $temp 'tools\windows_release.ps1')
     [System.IO.File]::WriteAllText((Join-Path $temp 'pubspec.yaml'), "name: release_test`nversion: 1.2.3`n", $utf8)
     [System.IO.File]::WriteAllText((Join-Path $temp 'version.txt'), '1.2.3', $utf8)
@@ -83,6 +94,11 @@ $global:LASTEXITCODE = 0
     $result = Invoke-Packaging
     Assert-Test ($result.Code -ne 0 -and $result.Output -match 'Release file missing') 'missing CRT rejected before packaging'
     [System.IO.File]::WriteAllText($runtimePath, 'fixture', $utf8)
+    $odbcPath = Join-Path $prerequisites 'msodbcsql18_x64.msi'
+    [System.IO.File]::WriteAllText($odbcPath, 'invalid ODBC fixture', $utf8)
+    $result = Invoke-Packaging
+    Assert-Test ($result.Code -ne 0 -and $result.Output -match 'Cached ODBC installer SHA256 mismatch') 'invalid cached ODBC package stops packaging'
+    [System.IO.File]::WriteAllText($odbcPath, 'ODBC fixture', $utf8)
 
     $result = Invoke-Packaging
     Assert-Test ($result.Code -eq 0) "packaging success ($($result.Output.Trim()))"
@@ -104,7 +120,7 @@ $global:LASTEXITCODE = 0
     $result = Invoke-Packaging -NoZip
     Assert-Test ($result.Code -eq 0 -and -not (Test-Path $zip)) 'NoZip creates EXE only'
 
-    $iss = Get-Content (Join-Path $temp 'inno_setup_installer.iss') -Raw
+    $iss = Get-Content (Join-Path $temp 'inno_setup_installer.iss') -Raw -Encoding UTF8
     Assert-Test ($iss -match '(?m)^AppId=\{\{A1B2C3D4-E5F6-47A8-9ABC-0123456789AB\}\r?$' -and
         $iss -match 'ArchitecturesAllowed=x64compatible' -and $iss -notmatch 'Flags:.*external') 'ISS stable AppId, architecture and embedded runtime'
     . (Join-Path $projectRoot 'tools\inno_setup_tools.ps1')
@@ -112,6 +128,180 @@ $global:LASTEXITCODE = 0
     if (-not $IsccPath) { throw 'Existing Inno Setup 7 or 6.3+ required for ISS validation; tests do not install tools.' }
     $compileOutput = & $IsccPath /Q /O- '/DAppVersion=1.2.3' (Join-Path $temp 'inno_setup_installer.iss') 2>&1 | Out-String
     Assert-Test ($LASTEXITCODE -eq 0) "real ISCC validates ISS ($($compileOutput.Trim()))"
+    Remove-Item -LiteralPath $odbcPath
+    try {
+        $ErrorActionPreference = 'Continue'
+        $compileOutput = & $IsccPath /Q /O- '/DAppVersion=1.2.3' $fixtureIss 2>&1 |
+            ForEach-Object { $_.ToString() } | Out-String
+        $compileExitCode = $LASTEXITCODE
+    } finally { $ErrorActionPreference = 'Stop' }
+    Assert-Test ($compileExitCode -ne 0 -and $compileOutput -match 'bundled\s+Microsoft\s+ODBC\s+installers') "direct ISS compilation rejects missing ODBC package (exit=$compileExitCode output=$($compileOutput.Trim()))"
+    & {
+        . (Join-Path $projectRoot 'tools\installer_prerequisites.ps1')
+        $script:odbcDownloadCalls = 0
+        function Invoke-WebRequest {
+            param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec)
+            $script:odbcDownloadCalls++
+            if ($Uri -notlike 'https://download.microsoft.com/*') { throw 'Unexpected prerequisite source.' }
+            [System.IO.File]::WriteAllText($OutFile, 'invalid ODBC fixture', $utf8)
+        }
+        try { Ensure-WindowsInstallerPrerequisites -ProjectRoot $temp; throw 'accepted invalid ODBC download' }
+        catch { Assert-Test ($_.Exception.Message -like 'Downloaded ODBC installer SHA256 mismatch:*') 'invalid downloaded ODBC package is rejected' }
+        Assert-Test (-not (Test-Path -LiteralPath $odbcPath) -and
+            @(Get-ChildItem -LiteralPath $prerequisites -Filter '*.download').Count -eq 0) 'failed ODBC download leaves no usable package or partial file'
+        function Invoke-WebRequest {
+            param($Uri, $OutFile, [switch]$UseBasicParsing, $TimeoutSec)
+            $script:odbcDownloadCalls++
+            [System.IO.File]::WriteAllText($OutFile, 'ODBC fixture', $utf8)
+        }
+        Ensure-WindowsInstallerPrerequisites -ProjectRoot $temp
+        Assert-Test ((Get-FileHash $odbcPath -Algorithm SHA256).Hash -eq $fixtureHash) 'missing ODBC package is downloaded and verified'
+        $before = $script:odbcDownloadCalls
+        Ensure-WindowsInstallerPrerequisites -ProjectRoot $temp
+        Assert-Test ($script:odbcDownloadCalls -eq $before) 'verified offline ODBC packages are reused without network access'
+    }
+    # Execute production Pascal decisions with native side effects replaced.
+    $runtimeCode = $iss.Substring($iss.IndexOf('[Code]') + '[Code]'.Length)
+    foreach ($name in @('RegQueryStringValue', 'RegKeyExists', 'FileExists', 'ExtractTemporaryFile',
+        'GetSHA256OfFile', 'ForceDirectories', 'ShellExec', 'SuppressibleMsgBox', 'WizardSilent', 'IsArm64')) {
+        $runtimeCode = $runtimeCode -replace ("\b$name\b"), "Fixture$name"
+    }
+    $runtimeCode = $runtimeCode -replace '(?s)^\s*var\s+', ''
+    $split = $runtimeCode.IndexOf('function RegisteredOdbcDriverExists')
+    $fixtureDefines = ([regex]::Matches($iss, '(?m)^#define Odbc(?:X64|Arm64)SHA256 "[^"]+"\r?$') |
+        ForEach-Object { $_.Value }) -join "`n"
+    $harness = $fixtureDefines + "`n" + @'
+[Setup]
+AppName=ODBC prerequisite decision fixture
+AppVersion=1.0
+PrivilegesRequired=lowest
+CreateAppDir=no
+Uninstallable=no
+OutputBaseFilename=odbc_fixture
+WizardStyle=modern
+[Code]
+var
+  FixtureDriver, FixtureExitCode, FixtureCalls, FixturePromptResult: Integer;
+  FixtureDllExists, FixtureExecOk, FixtureRegister, FixtureSilent, FixtureArm, FixtureFailed: Boolean;
+  FixtureHash, FixtureParams: String;
+'@ + "`n" + $runtimeCode.Substring(0, $split) + @'
+procedure CheckFixture(Condition: Boolean; const Description: String);
+begin
+  if Condition then Log('PASS: ' + Description)
+  else begin FixtureFailed := True; Log('FAIL: ' + Description); end;
+end;
+procedure ResetFixture;
+begin
+  FixtureDriver := 0; FixtureExitCode := 0; FixtureCalls := 0;
+  FixturePromptResult := IDOK; FixtureDllExists := True;
+  FixtureExecOk := True; FixtureRegister := True; FixtureSilent := False;
+  FixtureArm := False; FixtureHash := '{#OdbcX64SHA256}';
+  OdbcRestartRequired := False;
+end;
+function FixtureRegKeyExists(Root: Integer; const Key: String): Boolean;
+begin
+  CheckFixture(Root = HKLM64, '64-bit registry view');
+  Result := FixtureDriver = 18;
+end;
+function FixtureRegQueryStringValue(Root: Integer; const Key, Name: String; var Value: String): Boolean;
+begin
+  CheckFixture(Root = HKLM64, '64-bit driver registration');
+  Result := (FixtureDriver = 18) or
+    ((FixtureDriver = 17) and (Pos('18 for SQL Server', Key + Name) = 0));
+  if Name = 'Driver' then
+  begin
+    if Pos('18 for SQL Server', Key) > 0 then Value := 'fixture-driver-18.dll'
+    else Value := 'fixture-driver-17.dll';
+  end
+  else Value := 'Installed';
+end;
+function FixtureFileExists(const Name: String): Boolean;
+begin Result := FixtureDllExists or (Pos('fixture-driver-17.dll', Name) > 0); end;
+procedure FixtureExtractTemporaryFile(const Name: String);
+begin end;
+function FixtureGetSHA256OfFile(const Name: String): String;
+begin Result := FixtureHash; end;
+function FixtureForceDirectories(const Name: String): Boolean;
+begin Result := True; end;
+function FixtureWizardSilent: Boolean;
+begin Result := FixtureSilent; end;
+function FixtureIsArm64: Boolean;
+begin Result := FixtureArm; end;
+function FixtureSuppressibleMsgBox(const Text: String; Typ: TMsgBoxType; Buttons, DefaultResult: Integer): Integer;
+begin Result := FixturePromptResult; end;
+function FixtureShellExec(const Verb, FileName, Params, WorkingDir: String;
+  ShowCmd: Integer; Wait: TExecWait; var Code: Integer): Boolean;
+begin
+  FixtureCalls := FixtureCalls + 1; FixtureParams := Params;
+  CheckFixture((Verb = 'runas') and (Wait = ewWaitUntilTerminated), 'elevation only for prerequisite and wait');
+  Result := FixtureExecOk; Code := FixtureExitCode;
+  if Result and FixtureRegister and ((Code = 0) or (Code = 3010)) then FixtureDriver := 18;
+end;
+'@ + "`n" + $runtimeCode.Substring($split) + @'
+function InitializeSetup: Boolean;
+var
+  Restart: Boolean;
+  ErrorText: String;
+begin
+  Result := False;
+  try
+    ResetFixture; FixtureDriver := 18;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and (FixtureCalls = 0), 'existing Driver 18 reused');
+    ResetFixture; FixtureDriver := 17;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and (FixtureCalls = 0), 'existing Driver 17 reused');
+    ResetFixture; FixtureDriver := 18; FixtureDllExists := False;
+    CheckFixture(not HasCompatibleOdbcDriver, 'broken Driver 18 blocks fallback even with Driver 17');
+    ResetFixture;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and (FixtureCalls = 1) and HasCompatibleOdbcDriver and
+      (Pos('msodbcsql18_x64.msi', FixtureParams) > 0) and
+      (Pos('IACCEPT', FixtureParams) = 0) and (Pos('/norestart', FixtureParams) > 0),
+      'missing driver uses bundled x64 MSI and native license wizard');
+    ResetFixture; FixtureArm := True;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and (Pos('msodbcsql18_arm64.msi', FixtureParams) > 0), 'ARM64 package selected');
+    ResetFixture; FixtureSilent := True;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (FixtureCalls = 0), 'missing driver blocks silent install without license bypass');
+    ResetFixture; FixturePromptResult := IDCANCEL;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (FixtureCalls = 0), 'prerequisite prompt cancellation blocks install');
+    ResetFixture; FixtureHash := 'invalid';
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and (FixtureCalls = 0), 'runtime MSI hash mismatch never executes');
+    ResetFixture; FixtureExecOk := False; FixtureExitCode := 1223;
+    CheckFixture(PrepareToInstall(Restart) <> '', 'UAC cancellation blocks install');
+    ResetFixture; FixtureExitCode := 1602;
+    CheckFixture(PrepareToInstall(Restart) <> '', 'MSI cancellation blocks install');
+    ResetFixture; FixtureRegister := False;
+    CheckFixture(PrepareToInstall(Restart) <> '', 'MSI zero without driver registration is rejected');
+    ResetFixture; FixtureExitCode := 3010;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText = '') and NeedRestart and not CanLaunchApplication, 'reboot-required suppresses app launch');
+    ResetFixture; FixtureExitCode := 3010; FixtureRegister := False; Restart := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and Restart, 'reboot before registration blocks installation until restart');
+    ResetFixture; FixtureExitCode := 1641; Restart := False;
+    ErrorText := PrepareToInstall(Restart);
+    CheckFixture((ErrorText <> '') and Restart, 'restart-initiated MSI cannot continue install');
+    if not FixtureFailed then Log('ODBC_PREREQUISITE_FIXTURES_OK');
+  except
+    Log('FIXTURE_EXCEPTION: ' + GetExceptionMessage);
+  end;
+end;
+'@
+    $harnessPath = Join-Path $temp 'odbc_fixture.iss'
+    [System.IO.File]::WriteAllText($harnessPath, $harness, $utf8)
+    $compileOutput = & $IsccPath /Q "/O$temp" $harnessPath 2>&1 | Out-String
+    Assert-Test ($LASTEXITCODE -eq 0) "ODBC production decision harness compiles ($($compileOutput.Trim()))"
+    $runtimeLog = Join-Path $temp 'odbc_fixture.log'
+    $fixture = Start-Process -FilePath (Join-Path $temp 'odbc_fixture.exe') -ArgumentList @(
+        '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', ('/LOG="{0}"' -f $runtimeLog)) -Wait -PassThru
+    $runtimeOutput = Get-Content -LiteralPath $runtimeLog -Raw
+    Assert-Test ($fixture.ExitCode -eq 1 -and $runtimeOutput -match 'ODBC_PREREQUISITE_FIXTURES_OK' -and
+        $runtimeOutput -notmatch 'FAIL:|FIXTURE_EXCEPTION:') "ODBC prerequisite decisions pass without app/driver installation ($runtimeOutput)"
     Remove-Item (Join-Path $release 'vcruntime140.dll')
     try {
         $ErrorActionPreference = 'Continue'
