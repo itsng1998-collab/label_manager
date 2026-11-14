@@ -7,7 +7,7 @@
 - 80/170/300% × 왼쪽0→10→0mm/150%zoom 실제 픽셀 focused3/3 통과. 미리보기/원본 캡처/Windows native 또는 fallback의 첫줄 상단 유지·원본불변 확인. 최종 여백 전체9/9 및 변경2Dart analyze 오류/경고0(기존Material info2) 재통과.
 - 1.8.46→1.8.47 PATCH(화면의 줄간격 렌더 누락만 수정·저장/DB/API 호환), README 반영.
 - 관련5파일813통과/1실패(typed object culling includes exact clip boundary contact). 수정 전 painter에서도 동일 expected>20/actual0 실패 확인하여 본수정과 무관한 기존이슈로 유지. 본 TextSpan 수정 복원 후 최종9/9 재통과. Windows Debug build 성공·exe FileVersion/ProductVersion1.8.47 확인.
-- 관련5파일 분리커밋 예정·push 없음. 사용자 확인: 80×60 품목/줄간격170에서 왼쪽여백0→10→0으로 변경해 첫줄 상단 유지 확인. 정상 줄바꿈/후속 문단 이동은 유지. 운영DB 접근/변경·실물인쇄 미실행.
+- 관련5파일 분리커밋 완료: `4a34d51b`·push 없음. 후속 handoff 해시기록은 버전 재증가 없음. 사용자 확인: 80×60 품목/줄간격170에서 왼쪽여백0→10→0으로 변경해 첫줄 상단 유지 확인. 정상 줄바꿈/후속 문단 이동은 유지. 운영DB 접근/변경·실물인쇄 미실행.
 - 기존 app.dart/lock4개 보존·제외. 운영DB 접근/변경·실물인쇄 없이 재현. 다음 PATCH 1.8.47.
 
 ## 완료: 공용라벨 출력 시스템 통일화 (1.8.46)
