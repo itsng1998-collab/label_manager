@@ -7,7 +7,7 @@
 - focused GS1 15개 통과·native 조건2개 skip. 관련4파일 전체 native 실행350통과/2실패: 한글 ANSI RTF의 딸기→딪기 기대값 불일치, 패널재생성 확대율110→200. 수정 전 resolver로 두실패만 재실행하여 동일실패 확인·본수정과 무관, 기존이슈는 범위외로 유지. resolver 수정 복원 완료.
 - 괄호 caption 포함 실제 PNG 3AIM/원문/FNC1/120px geometry 및 GTIN/SSCC 표시·미표시·앞뒤 텍스트 검증 통과. 변경4Dart analyze 오류/경고0·기존Material info2. 최종 native GS1 focused23/23 통과. Windows Debug build 성공·exe FileVersion/ProductVersion1.8.45 검증.
 - 1.8.44→1.8.45 PATCH(하단 표시만 수정·저장/DB/API 호환 유지), README 반영. 기존 app.dart/lock4개 보존·제외. 운영DB변경/실물인쇄 없음.
-- 관련7파일 분리커밋 예정·push 없음. 다음 사용자 확인: GS1 연결 개체의 사람이 읽는 텍스트 표시→저장→품목 GTIN 입력→하단 `(01)08809357930266` 및 실물 스캔/인쇄 확인. 운영DB저장/실물스캐너 앱·인쇄는 미실행.
+- 관련7파일 분리커밋 완료: `3bf7e463`·push 없음. 후속 handoff 해시기록은 버전 재증가 없음. 다음 사용자 확인: GS1 연결 개체의 사람이 읽는 텍스트 표시→저장→품목 GTIN 입력→하단 `(01)08809357930266` 및 실물 스캔/인쇄 확인. 운영DB저장/실물스캐너 앱·인쇄는 미실행.
 
 ## 완료: GS1/2D 사용자 정의 키워드 편집 UI (1.8.44)
 - 제출 이미지: 바코드 사용자 정의 TEXT의 키워드 표/큰 입력창/품목 미리보기 UI를 QR 사용자 정의 data 및 GS1 포함 AI 입력에도 적용 요청.
