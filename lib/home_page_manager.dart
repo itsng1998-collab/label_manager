@@ -6712,11 +6712,11 @@ class _HomePageManagerState extends State<HomePageManager> {
         requireInstalled: true,
       );
       if (!mounted || User.instance != user) return;
-      await showDialog<void>(
+      await showBlockingModelessOverlayDialog<void>(
         context: context,
-        barrierDismissible: false,
-        builder: (_) => LabelColumnDisplaySettingsDialog(
+        builder: (context, close) => LabelColumnDisplaySettingsDialog(
           initialSettings: settings,
+          close: () => close(null),
           save: (changes) {
             if (!mounted || User.instance != user) {
               throw StateError('로그인 상태가 변경되었습니다. 설정 화면을 다시 여세요.');

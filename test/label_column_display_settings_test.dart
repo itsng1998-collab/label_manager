@@ -1,10 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:label_manager/core/user.dart';
 import 'package:label_manager/features/label_column/data/label_column_display_settings_dao.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_column/domain/label_column_display_settings.dart';
 import 'package:label_manager/features/label_column/presentation/label_column_display_settings_dialog.dart';
+import 'package:label_manager/widgets/blocking_modeless_dialog.dart';
 
 const _caption = (
   type: TColumnType.TYPE_BARCODE,
@@ -108,22 +112,25 @@ void main() {
       await tester.binding.setSurfaceSize(const Size(1000, 750));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final saves = <LabelColumnDisplaySettings>[];
+      final pendingSave = Completer<void>();
       var fail = false;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: Builder(
               builder: (context) => TextButton(
-                onPressed: () => showDialog<void>(
+                onPressed: () => showBlockingModelessOverlayDialog<void>(
                   context: context,
-                  builder: (_) => LabelColumnDisplaySettingsDialog(
+                  builder: (_, close) => LabelColumnDisplaySettingsDialog(
                     initialSettings: const {
                       _format: LabelColumnDisplayMode.hidden,
                     },
                     save: (changes) async {
                       if (fail) throw StateError('테스트 오류');
+                      await pendingSave.future;
                       saves.add(changes);
                     },
+                    close: () => close(null),
                   ),
                 ),
                 child: const Text('열기'),
@@ -143,10 +150,18 @@ void main() {
         await tester.ensureVisible(field);
         await tester.tap(field);
         await tester.pumpAndSettle();
-        await tapText('읽기 전용');
+        await tester.tap(
+          find.widgetWithText(MenuItemButton, '읽기 전용').hitTestable(),
+        );
+        await tester.pumpAndSettle();
       }
 
       await tapText('열기');
+      expect(find.byType(BlockingModelessDialogFrame), findsOneWidget);
+      final closeButton = find.byWidgetPredicate(
+        (widget) => widget is IconButton && widget.tooltip == '닫기',
+      );
+      expect(closeButton, findsOneWidget);
       await tapText('1D 바코드');
       await tester.ensureVisible(field);
       await tester.pumpAndSettle();
@@ -156,11 +171,23 @@ void main() {
       expect(find.byKey(const ValueKey(_caption)), findsNothing);
       await tapText('1D 바코드');
       expect(
-        tester.widget<DropdownButton<LabelColumnDisplayMode>>(field).value,
+        tester
+            .widget<DropdownMenu<LabelColumnDisplayMode>>(field)
+            .initialSelection,
         LabelColumnDisplayMode.readOnly,
       );
       await tapText('취소');
       expect(saves, isEmpty);
+
+      await tapText('열기');
+      await tester.tap(closeButton);
+      await tester.pumpAndSettle();
+      expect(find.byType(LabelColumnDisplaySettingsDialog), findsNothing);
+
+      await tapText('열기');
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(LabelColumnDisplaySettingsDialog), findsNothing);
 
       await tapText('열기');
       await tapText('1D 바코드');
@@ -170,6 +197,13 @@ void main() {
       expect(find.textContaining('테스트 오류'), findsOneWidget);
       fail = false;
       await tapText('저장');
+      expect(find.text('저장 중…'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(LabelColumnDisplaySettingsDialog), findsOneWidget);
+      expect(tester.widget<IconButton>(closeButton).onPressed, isNull);
+      pendingSave.complete();
+      await tester.pumpAndSettle();
       expect(saves.single, {_format: LabelColumnDisplayMode.readOnly});
       expect(find.byType(LabelColumnDisplaySettingsDialog), findsNothing);
     },
