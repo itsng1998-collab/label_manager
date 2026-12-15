@@ -15,6 +15,7 @@ import 'package:label_manager/features/gs1/domain/gs1_ai_definition.dart';
 import 'package:label_manager/features/label_column/data/label_column_save.dart';
 import 'package:label_manager/features/label_column/domain/label_column_candidates.dart';
 import 'package:label_manager/features/label_column/domain/label_column_edit.dart';
+import 'package:label_manager/features/label_column/domain/label_column_display_settings.dart';
 import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/barcode_caption_settings.dart';
@@ -150,6 +151,7 @@ Future<void> _pumpDialog(
   List<LabelColumnBarcodePreviewItem> barcodePreviewItems = const [],
   FortuneBarcodeRenderer barcodePreviewRenderer = labelSheetBarcodeRenderer,
   BarcodeCaptionLayers captionLayers = emptyBarcodeCaptionLayers,
+  LabelColumnDisplaySettings displaySettings = const {},
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -162,6 +164,7 @@ Future<void> _pumpDialog(
           barcodePreviewItems: barcodePreviewItems,
           barcodePreviewRenderer: barcodePreviewRenderer,
           captionLayers: captionLayers,
+          displaySettings: displaySettings,
           onSave: (command) async {
             if (onDialogSave != null) {
               await onDialogSave(command);
@@ -792,6 +795,83 @@ void main() {
     await tester.enterText(caption, '직접 입력');
     await tester.pumpAndSettle();
     expect(find.text('(비어 있음 · 라벨크기 설정 "국내산" 사용)'), findsNothing);
+  });
+
+  testWidgets('barcode display policy locks fields without clearing stored values', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    LabelColumnSaveCommand? saved;
+    const type = TColumnType.TYPE_BARCODE;
+    await _pumpDialog(
+      tester,
+      columns: [_column(1, 'BARCODE').copyWith(
+        columnType: barcodeColumnType,
+        userDefineQRText: '저장된 문구',
+        showBarcodeNum: true,
+        autoInc: true,
+        autoIncSize: 5,
+      )],
+      displaySettings: const {
+        (type: type, field: LabelColumnDisplayField.autoIncrement): LabelColumnDisplayMode.hidden,
+        (type: type, field: LabelColumnDisplayField.caption): LabelColumnDisplayMode.readOnly,
+      },
+      onSave: (command) async => saved = command,
+    );
+    final caption = find.byKey(const Key('label-column-barcode-caption'));
+    expect(tester.widget<TextFormField>(caption).enabled, isFalse);
+    expect(tester.widget<TextFormField>(caption).controller!.text, '저장된 문구');
+    final keywords = find.byKey(const Key('label-column-barcode-caption-keywords'));
+    expect(tester.widget<IconButton>(keywords).onPressed, isNull);
+    expect(find.byKey(const Key('label-column-auto-inc')), findsNothing);
+    expect(find.byKey(const Key('label-column-auto-inc-size')), findsNothing);
+    await _tapVisible(tester, find.widgetWithText(CheckboxListTile, '번호 표시'));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('label-column-main-save')));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+    await tester.pump();
+    await tester.pump();
+    final column = saved!.updatedColumns.single.column;
+    expect(column.showBarcodeNum, isFalse);
+    expect(column.userDefineQRText, '저장된 문구');
+    expect((column.autoInc, column.autoIncSize), (true, 5));
+    expect(saved!.changedKeysByColumnId[1], {'showBarcodeNum'});
+  });
+
+  testWidgets('new 2D barcode uses a valid default when format is hidden', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    LabelColumnSaveCommand? saved;
+    await _pumpDialog(
+      tester,
+      loadFixed: (_) async => const [
+        FixedColumnCandidate(
+          id: 1, typeId: 1, columnType: qrColumnType,
+          keyword: 'NEWQR', columnName: '새 2D 항목',
+        ),
+      ],
+      displaySettings: const {
+        (type: TColumnType.TYPE_QR_CODE, field: LabelColumnDisplayField.barcodeType):
+            LabelColumnDisplayMode.hidden,
+      },
+      onSave: (command) async => saved = command,
+    );
+    await _tapVisible(tester, find.text('새 2D 항목'));
+    await _tapVisible(tester, find.byKey(const Key('label-column-add')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('label-column-barcode-type')), findsNothing);
+    await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('label-column-main-save')));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+    await tester.pump();
+    await tester.pump();
+    expect(saved!.newColumns.single.column.barcodeType, BarcodeType.QrCode);
   });
 
   testWidgets('barcode template picker previews scan data even without raw BARCODE', (tester) async {

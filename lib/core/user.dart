@@ -1,5 +1,8 @@
 // ignore_for_file: constant_identifier_names
 
+bool canManageLabelColumnDisplay(UserGrade? grade) =>
+    grade == UserGrade.SYSTEM_ADMIN_USER || grade == UserGrade.COOP_ADMIN_USER;
+
 enum UserGrade {
   SYSTEM_ADMIN_USER(0),
   COOP_ADMIN_USER(1),

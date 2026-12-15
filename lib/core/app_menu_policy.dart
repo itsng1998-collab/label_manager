@@ -55,6 +55,8 @@ class AppMenuPolicy {
         return true;
       case AppMenuPermission.editable:
         return grade != UserGrade.CLIENT_USER;
+      case AppMenuPermission.gradeOneOrHigher:
+        return canManageLabelColumnDisplay(grade);
       case AppMenuPermission.systemAdminCommand:
         return canBrowseAllManagementCooperators(
           userGrade: grade,

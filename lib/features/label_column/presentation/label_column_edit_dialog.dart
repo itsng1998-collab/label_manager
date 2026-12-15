@@ -7,6 +7,7 @@ import 'package:label_manager/features/gs1/application/gs1_ai_definitions.dart';
 import 'package:label_manager/features/label_column/data/label_column_candidates.dart';
 import 'package:label_manager/features/label_column/domain/label_column_candidates.dart';
 import 'package:label_manager/features/label_column/domain/label_column_edit.dart';
+import 'package:label_manager/features/label_column/domain/label_column_display_settings.dart';
 import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_text_template.dart';
@@ -17,19 +18,7 @@ import 'package:label_manager/widgets/blocking_modeless_dialog.dart';
 import 'package:label_manager/utils/regression_debug_log.dart';
 import 'package:label_manager/widgets/swipe_action_table.dart';
 
-const Map<int, String> labelColumnTimeBarcodeOptions = {
-  0: '사용안함',
-  1: 'DDMM(1)',
-  2: 'HHDD(2)',
-  4: 'DDHH(4)',
-  9: 'YYMMDD(9)',
-};
-
-const _qrCodeCreateTypeLabels = {
-  QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT: '기본',
-  QRCodeCreateType.QRCODE_TYPE_USER_DEFINE: '사용자 정의',
-  QRCodeCreateType.QRCODE_TYPE_NATRIUM: '나트륨 표시 사항',
-};
+typedef _DisplayField = LabelColumnDisplayField;
 
 bool labelColumnTimeBarcodeEnabled(BarcodeType barcodeType) =>
     barcodeType != BarcodeType.CodeEAN13 &&
@@ -93,6 +82,7 @@ class LabelColumnEditDialog extends StatefulWidget {
     this.barcodePreviewItems = const [],
     this.barcodePreviewRenderer = labelSheetBarcodeRenderer,
     this.captionLayers = emptyBarcodeCaptionLayers,
+    this.displaySettings = const {},
   });
 
   final int labelSizeId;
@@ -107,6 +97,7 @@ class LabelColumnEditDialog extends StatefulWidget {
   final List<LabelColumnBarcodePreviewItem> barcodePreviewItems;
   final FortuneBarcodeRenderer barcodePreviewRenderer;
   final BarcodeCaptionLayers captionLayers;
+  final LabelColumnDisplaySettings displaySettings;
 
   @override
   State<LabelColumnEditDialog> createState() => _LabelColumnEditDialogState();
@@ -1374,6 +1365,7 @@ class _LabelColumnEditDialogState extends State<LabelColumnEditDialog> {
                       barcodePreviewItems: widget.barcodePreviewItems,
                       barcodePreviewRenderer: widget.barcodePreviewRenderer,
                       captionLayers: widget.captionLayers,
+                      displaySettings: widget.displaySettings,
                       normalizeGs1Column: _normalizeGs1ContainColumns,
                       textKeywords: [
                         (keyword: 'ITEMNAME', name: '품명', typeName: '고정'),
@@ -2204,6 +2196,7 @@ class _PropertyFields extends StatelessWidget {
     required this.barcodePreviewItems,
     required this.barcodePreviewRenderer,
     required this.captionLayers,
+    required this.displaySettings,
     required this.normalizeGs1Column,
   });
 
@@ -2217,7 +2210,17 @@ class _PropertyFields extends StatelessWidget {
   final List<LabelColumnBarcodePreviewItem> barcodePreviewItems;
   final FortuneBarcodeRenderer barcodePreviewRenderer;
   final BarcodeCaptionLayers captionLayers;
+  final LabelColumnDisplaySettings displaySettings;
   final TColumn Function(TColumn) normalizeGs1Column;
+
+  LabelColumnDisplayMode _mode(_DisplayField field) =>
+      displaySettings[(type: column.columnType.code, field: field)] ??
+      LabelColumnDisplayMode.visible;
+
+  bool _shown(_DisplayField field) => _mode(field) != LabelColumnDisplayMode.hidden;
+
+  bool _editable(_DisplayField field) =>
+      enabled && _mode(field) == LabelColumnDisplayMode.visible;
 
   ItemCodeDataResult _resolveBarcodePreview(
     String template, LabelColumnBarcodePreviewItem item, {
@@ -2256,7 +2259,7 @@ class _PropertyFields extends StatelessWidget {
     return _BasicTextTemplateField(
       value: column.userDefineQRText,
       keywords: textKeywords,
-      enabled: enabled && (isQr || column.showBarcodeNum),
+      enabled: _editable(_DisplayField.caption) && (isQr || column.showBarcodeNum),
       onChanged: (value) => onChanged(column.copyWith(userDefineQRText: value)),
       label: '하단 text',
       hint: inherited.text == null || column.userDefineQRText.trim().isNotEmpty
@@ -2374,9 +2377,12 @@ class _PropertyFields extends StatelessWidget {
           ),
           height: 36,
         ),
-        _text('제목', column.title, (value) => onChanged(column.copyWith(title: value))),
-        _check('표시', column.visible, (value) => onChanged(column.copyWith(visible: value))),
-        _check('누락 키워드 검사', column.useMissingKeywordCheck, (value) => onChanged(column.copyWith(useMissingKeywordCheck: value))),
+        if (_shown(_DisplayField.title))
+          _text('제목', column.title, (value) => onChanged(column.copyWith(title: value)), fieldEnabled: _editable(_DisplayField.title)),
+        if (_shown(_DisplayField.visible))
+          _check('표시', column.visible, (value) => onChanged(column.copyWith(visible: value)), fieldEnabled: _editable(_DisplayField.visible)),
+        if (_shown(_DisplayField.missingKeywordCheck))
+          _check('누락 키워드 검사', column.useMissingKeywordCheck, (value) => onChanged(column.copyWith(useMissingKeywordCheck: value)), fieldEnabled: _editable(_DisplayField.missingKeywordCheck)),
         const Padding(
           padding: EdgeInsets.only(bottom: 4),
           child: Divider(height: 1),
@@ -2390,36 +2396,38 @@ class _PropertyFields extends StatelessWidget {
     switch (column.columnType.code) {
       case TColumnType.TYPE_BARCODE:
         return [
-          _barcodeDropdown(),
-          _check('체크디지트 사용', column.useBarcodeCheckDigit, (value) => onChanged(column.copyWith(useBarcodeCheckDigit: value))),
-          _check('번호 표시', column.showBarcodeNum, (value) => onChanged(column.copyWith(showBarcodeNum: value))),
-          _timeBarcodeDropdown(),
-          ..._autoFields(),
-          _BasicTextTemplateField(
+          if (_shown(_DisplayField.barcodeType)) _barcodeDropdown(),
+          if (_shown(_DisplayField.checkDigit))
+            _check('체크디지트 사용', column.useBarcodeCheckDigit, (value) => onChanged(column.copyWith(useBarcodeCheckDigit: value)), fieldEnabled: _editable(_DisplayField.checkDigit)),
+          if (_shown(_DisplayField.barcodeNumber))
+            _check('번호 표시', column.showBarcodeNum, (value) => onChanged(column.copyWith(showBarcodeNum: value)), fieldEnabled: _editable(_DisplayField.barcodeNumber)),
+          if (_shown(_DisplayField.timeBarcode)) _timeBarcodeDropdown(),
+          if (_shown(_DisplayField.autoIncrement)) ..._autoFields(),
+          if (_shown(_DisplayField.customText)) _BasicTextTemplateField(
             value: column.userDefineBarcodeText,
             keywords: textKeywords,
-            enabled: enabled,
+            enabled: _editable(_DisplayField.customText),
             onChanged: (value) => onChanged(column.copyWith(userDefineBarcodeText: value)),
             resolveBarcode: _resolveBarcodePreview,
             previewItems: barcodePreviewItems,
             previewRenderer: barcodePreviewRenderer,
           ),
-          _barcodeCaptionField(isQr: false),
+          if (_shown(_DisplayField.caption)) _barcodeCaptionField(isQr: false),
         ];
       case TColumnType.TYPE_IMAGE:
         return [];
       case TColumnType.TYPE_QR_CODE:
         return [
-          _barcodeDropdown(),
-          _field(
+          if (_shown(_DisplayField.barcodeType)) _barcodeDropdown(),
+          if (_shown(_DisplayField.qrCreation)) _field(
             _DialogDropdown<QRCodeCreateType>(
               label: '생성 방식',
               value: column.qrCodeCreateType,
               entries: [
-                for (final entry in _qrCodeCreateTypeLabels.entries)
+                for (final entry in labelColumnQrCreateTypeLabels.entries)
                   DropdownMenuEntry(value: entry.key, label: entry.value),
               ],
-              onChanged: enabled
+              onChanged: _editable(_DisplayField.qrCreation)
                   ? (value) {
                       if (value == null) return;
                       RegressionDebugLog.event(
@@ -2430,7 +2438,7 @@ class _PropertyFields extends StatelessWidget {
                           'keyword': column.keyword,
                           'previous': column.qrCodeCreateType.code,
                           'next': value.code,
-                          'label': _qrCodeCreateTypeLabels[value],
+                          'label': labelColumnQrCreateTypeLabels[value],
                           'optionsVersion': 'barcode-options-v1',
                         },
                       );
@@ -2441,10 +2449,10 @@ class _PropertyFields extends StatelessWidget {
             height: 36,
           ),
           if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE) ...[
-            _BasicTextTemplateField(
+            if (_shown(_DisplayField.qrData)) _BasicTextTemplateField(
               value: column.userDefineQRData,
               keywords: textKeywords,
-              enabled: enabled,
+              enabled: _editable(_DisplayField.qrData),
               onChanged: (value) => onChanged(column.copyWith(userDefineQRData: value)),
               label: '사용자 정의 data',
               maxLength: null,
@@ -2455,9 +2463,10 @@ class _PropertyFields extends StatelessWidget {
               previewItems: barcodePreviewItems,
               previewRenderer: barcodePreviewRenderer,
             ),
-            _barcodeCaptionField(isQr: true),
+            if (_shown(_DisplayField.caption)) _barcodeCaptionField(isQr: true),
           ],
-          if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_NATRIUM)
+          if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_NATRIUM &&
+              _shown(_DisplayField.sodium))
             _field(
               InputDecorator(
                 decoration: InputDecoration(
@@ -2468,7 +2477,7 @@ class _PropertyFields extends StatelessWidget {
                   suffixIcon: IconButton(
                     key: const Key('label-column-natrium-edit'),
                     tooltip: '나트륨 정보 설정',
-                    onPressed: enabled ? () => _editNatrium(context) : null,
+                    onPressed: _editable(_DisplayField.sodium) ? () => _editNatrium(context) : null,
                     icon: const Icon(Icons.playlist_add, size: 20),
                   ),
                 ),
@@ -2480,8 +2489,9 @@ class _PropertyFields extends StatelessWidget {
               ),
             ),
           if (column.qrCodeCreateType.supportsQrCaption) ...[
-            _check('하단 text 표시', column.showQRCodeText, (value) => onChanged(column.copyWith(showQRCodeText: value))),
-            _field(
+            if (_shown(_DisplayField.qrCaptionVisible))
+              _check('하단 text 표시', column.showQRCodeText, (value) => onChanged(column.copyWith(showQRCodeText: value)), fieldEnabled: _editable(_DisplayField.qrCaptionVisible)),
+            if (_shown(_DisplayField.qrAlignment)) _field(
               _DialogDropdown<QRTextAlignment>(
                 label: '정렬',
                 value: column.qrTextAlignment,
@@ -2489,39 +2499,42 @@ class _PropertyFields extends StatelessWidget {
                   for (final value in QRTextAlignment.values)
                     DropdownMenuEntry(value: value, label: value.label),
                 ],
-                onChanged: enabled ? (value) { if (value != null) onChanged(column.copyWith(qrTextAlignment: value)); } : null,
+                onChanged: _editable(_DisplayField.qrAlignment) ? (value) { if (value != null) onChanged(column.copyWith(qrTextAlignment: value)); } : null,
               ),
               height: 36,
             ),
-            _field(
+            if (_shown(_DisplayField.qrFont)) _field(
               _QrTextFontField(
                 value: column.qrTextFontName,
-                onChanged: enabled
+                onChanged: _editable(_DisplayField.qrFont)
                     ? (value) => onChanged(column.copyWith(qrTextFontName: value))
                     : null,
               ),
               height: 36,
             ),
-            _integer('텍스트 크기', column.qrTextFontSize, (value) => onChanged(column.copyWith(qrTextFontSize: value))),
+            if (_shown(_DisplayField.qrFontSize))
+              _integer('텍스트 크기', column.qrTextFontSize, (value) => onChanged(column.copyWith(qrTextFontSize: value)), fieldEnabled: _editable(_DisplayField.qrFontSize)),
           ],
-          if (column.qrCodeCreateType.supportsQrAutoIncrement) ..._autoFields(),
+          if (column.qrCodeCreateType.supportsQrAutoIncrement &&
+              _shown(_DisplayField.autoIncrement)) ..._autoFields(),
         ];
       case TColumnType.TYPE_GS1_AI:
         return [
-          _gs1AiDropdown(),
-          _gs1FormatOptionDropdown(),
-          _check('GS1 code 표시', column.showGS1Code, (value) => onChanged(column.copyWith(showGS1Code: value))),
+          if (_shown(_DisplayField.gs1Ai)) _gs1AiDropdown(),
+          if (_shown(_DisplayField.gs1Format)) _gs1FormatOptionDropdown(),
+          if (_shown(_DisplayField.gs1ShowCode))
+            _check('GS1 code 표시', column.showGS1Code, (value) => onChanged(column.copyWith(showGS1Code: value)), fieldEnabled: _editable(_DisplayField.gs1ShowCode)),
         ];
       case TColumnType.TYPE_GS1_BARCODE:
         return [
-          _barcodeDropdown(),
-          _Gs1ContainField(
+          if (_shown(_DisplayField.barcodeType)) _barcodeDropdown(),
+          if (_shown(_DisplayField.gs1Contents)) _Gs1ContainField(
             value: gs1ContainKeywords,
             columns: [
               for (final source in previewColumns)
                 if (source.columnType.code == TColumnType.TYPE_GS1_AI) source,
             ],
-            enabled: enabled,
+            enabled: _editable(_DisplayField.gs1Contents),
             onChanged: (value) => onChanged(column.copyWith(containColumns: value)),
             resolveBarcode: _resolveBarcodePreview,
             previewItems: barcodePreviewItems,
@@ -2531,61 +2544,66 @@ class _PropertyFields extends StatelessWidget {
       case TColumnType.TYPE_VALIDDATE:
       case TColumnType.TYPE_MAKEDATE:
         return [
-          ..._autoFields(),
-          _check('날짜 범위 사용', column.useDateRange, (value) {
+          if (_shown(_DisplayField.autoIncrement)) ..._autoFields(),
+          if (_shown(_DisplayField.dateRange)) _check('날짜 범위 사용', column.useDateRange, (value) {
             final initialRange = parseLabelColumnDateRange(column.dateRange);
             onChanged(column.copyWith(
               useDateRange: value,
               dateRange: value && initialRange == null ? '0|0' : column.dateRange,
             ));
-          }),
-          if (column.useDateRange)
+          }, fieldEnabled: _editable(_DisplayField.dateRange)),
+          if (column.useDateRange && _shown(_DisplayField.dateRange))
             _DateRangeFields(
               column: column,
-              enabled: enabled,
+              enabled: _editable(_DisplayField.dateRange),
               onChanged: onChanged,
             ),
         ];
       case TColumnType.TYPE_VALIDTIME:
       case TColumnType.TYPE_MAKETIME:
         return [
-          ..._autoFields(),
+          if (_shown(_DisplayField.autoIncrement)) ..._autoFields(),
         ];
       default:
         return [
-          ..._autoFields(),
-          _check('검색 출력', column.searchPrint, (value) => onChanged(column.copyWith(searchPrint: value))),
-          if (column.columnType.code == TColumnType.TYPE_BASE)
+          if (_shown(_DisplayField.autoIncrement)) ..._autoFields(),
+          if (_shown(_DisplayField.searchPrint))
+            _check('검색 출력', column.searchPrint, (value) => onChanged(column.copyWith(searchPrint: value)), fieldEnabled: _editable(_DisplayField.searchPrint)),
+          if (_shown(_DisplayField.customText) && column.columnType.code == TColumnType.TYPE_BASE)
             _BasicTextTemplateField(
               value: basicColumnTextTemplate(column),
               keywords: textKeywords,
-              enabled: enabled,
+              enabled: _editable(_DisplayField.customText),
               onChanged: (value) => onChanged(column.copyWith(
                 userDefineBarcodeText: value,
                 qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT,
               )),
             )
-          else
+          else if (_shown(_DisplayField.customText))
             _text(
               '사용자 정의 text',
               column.userDefineBarcodeText,
               (value) => onChanged(column.copyWith(userDefineBarcodeText: value)),
               key: const Key('label-column-user-define-text'),
               fieldEnabled:
-                  enabled && column.columnType.code != TColumnType.TYPE_FIX,
+                  _editable(_DisplayField.customText) && column.columnType.code != TColumnType.TYPE_FIX,
             ),
         ];
     }
   }
 
-  List<Widget> _autoFields() => [
-    _check('자동 증가', column.autoInc, (value) => onChanged(column.copyWith(autoInc: value)), key: const Key('label-column-auto-inc')),
-    _integer('증가 단위', column.autoIncSize, (value) => onChanged(column.copyWith(autoIncSize: value)), key: const Key('label-column-auto-inc-size'), fieldEnabled: enabled && column.autoInc),
-    _check('자동 저장 여부', column.autoIncSave, (value) => onChanged(column.copyWith(autoIncSave: value)), key: const Key('label-column-auto-inc-save'), fieldEnabled: enabled && column.autoInc),
-    _integer('증가 자릿수', column.autoIncRange, (value) => onChanged(column.copyWith(autoIncRange: value)), key: const Key('label-column-auto-inc-range'), fieldEnabled: enabled && column.autoInc),
-    _check('빈자리 0 제거', column.autoIncZeroDel, (value) => onChanged(column.copyWith(autoIncZeroDel: value)), key: const Key('label-column-auto-inc-zero-del'), fieldEnabled: enabled && column.autoInc),
-    _check('증가값 즉시 저장', column.autoIncUpdate, (value) => onChanged(column.copyWith(autoIncUpdate: value)), key: const Key('label-column-auto-inc-update'), fieldEnabled: enabled && column.autoInc),
-  ];
+  List<Widget> _autoFields() {
+    final editable = _editable(_DisplayField.autoIncrement);
+    final active = editable && column.autoInc;
+    return [
+      _check('자동 증가', column.autoInc, (value) => onChanged(column.copyWith(autoInc: value)), key: const Key('label-column-auto-inc'), fieldEnabled: editable),
+      _integer('증가 단위', column.autoIncSize, (value) => onChanged(column.copyWith(autoIncSize: value)), key: const Key('label-column-auto-inc-size'), fieldEnabled: active),
+      _check('자동 저장 여부', column.autoIncSave, (value) => onChanged(column.copyWith(autoIncSave: value)), key: const Key('label-column-auto-inc-save'), fieldEnabled: active),
+      _integer('증가 자릿수', column.autoIncRange, (value) => onChanged(column.copyWith(autoIncRange: value)), key: const Key('label-column-auto-inc-range'), fieldEnabled: active),
+      _check('빈자리 0 제거', column.autoIncZeroDel, (value) => onChanged(column.copyWith(autoIncZeroDel: value)), key: const Key('label-column-auto-inc-zero-del'), fieldEnabled: active),
+      _check('증가값 즉시 저장', column.autoIncUpdate, (value) => onChanged(column.copyWith(autoIncUpdate: value)), key: const Key('label-column-auto-inc-update'), fieldEnabled: active),
+    ];
+  }
 
   Widget _gs1AiDropdown() {
     final selectedCode = _selectedGs1DefinitionCode();
@@ -2607,7 +2625,7 @@ class _PropertyFields extends StatelessWidget {
               label: _gs1DefinitionLabel(code),
             ),
         ],
-        onChanged: enabled
+        onChanged: _editable(_DisplayField.gs1Ai)
             ? (code) {
                 if (code == null) return;
                 final definition = Gs1AiDefinitions.values[code];
@@ -2645,7 +2663,7 @@ class _PropertyFields extends StatelessWidget {
                   ),
               ]
             : const [DropdownMenuEntry(value: -1, label: '해당 없음')],
-        onChanged: enabled && supportsDecimalOption
+        onChanged: _editable(_DisplayField.gs1Format) && supportsDecimalOption
             ? (option) {
                 if (option == null) return;
                 final code = _selectedGs1DefinitionCode();
@@ -2705,7 +2723,7 @@ class _PropertyFields extends StatelessWidget {
           for (final type in types)
             DropdownMenuEntry(value: type, label: type.dbName),
         ],
-        onChanged: enabled
+        onChanged: _editable(_DisplayField.barcodeType)
             ? (value) {
                 if (value == null) return;
                 final timeBarcodeType = labelColumnNormalizedTimeBarcodeType(
@@ -2755,7 +2773,7 @@ class _PropertyFields extends StatelessWidget {
           for (final option in labelColumnTimeBarcodeOptions.entries)
             DropdownMenuEntry(value: option.key, label: option.value),
         ],
-        onChanged: enabled && active
+        onChanged: _editable(_DisplayField.timeBarcode) && active
             ? (value) {
                 if (value == null) return;
                 RegressionDebugLog.event(

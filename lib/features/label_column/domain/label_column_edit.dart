@@ -56,6 +56,20 @@ class LabelColumnSaveCommittedException implements Exception {
   String toString() => message;
 }
 
+const labelColumnTimeBarcodeOptions = {
+  0: '사용안함',
+  1: 'DDMM(1)',
+  2: 'HHDD(2)',
+  4: 'DDHH(4)',
+  9: 'YYMMDD(9)',
+};
+
+const labelColumnQrCreateTypeLabels = {
+  QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT: '기본',
+  QRCodeCreateType.QRCODE_TYPE_USER_DEFINE: '사용자 정의',
+  QRCodeCreateType.QRCODE_TYPE_NATRIUM: '나트륨 표시 사항',
+};
+
 abstract final class LabelColumnLimits {
   static const int keywordBytes = 100;
   static const int columnNameBytes = 50;
@@ -114,7 +128,9 @@ class LabelColumnDraft {
         order: order,
         width: 0,
         height: 0,
-        barcodeType: BarcodeType.Code128,
+        barcodeType: columnType.code == TColumnType.TYPE_QR_CODE
+            ? BarcodeType.QrCode
+            : BarcodeType.Code128,
         useBarcodeCheckDigit: true,
         showBarcodeNum: true,
         showQRCodeText: false,

@@ -58,6 +58,9 @@ import 'package:label_manager/features/label_column/data/column_dao.dart';
 import 'package:label_manager/features/label_column/data/barcode_caption_settings_dao.dart';
 import 'package:label_manager/features/label_column/domain/barcode_caption_settings.dart';
 import 'package:label_manager/features/label_column/presentation/barcode_caption_settings_dialog.dart';
+import 'package:label_manager/features/label_column/data/label_column_display_settings_dao.dart';
+import 'package:label_manager/features/label_column/domain/label_column_display_settings.dart';
+import 'package:label_manager/features/label_column/presentation/label_column_display_settings_dialog.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_text_template.dart';
 import 'package:label_manager/features/cooperator/domain/cooperator.dart';
@@ -603,6 +606,8 @@ class _HomePageManagerState extends State<HomePageManager> {
   int? _itemDraftLoadedCustomerId;
   Map<BarcodeCaptionScope, BarcodeCaptionValues> _barcodeCaptionSettings = const {};
   bool _barcodeCaptionDialogOpen = false;
+  bool _labelColumnDisplayDialogOpen = false;
+  bool _loadingLabelColumnDisplaySettings = false;
   int? _itemDraftLoadedBrandId;
   int? _itemDraftLoadedLabelSizeId;
   int? _itemDraftLoadedMarketId;
@@ -796,6 +801,7 @@ class _HomePageManagerState extends State<HomePageManager> {
         AppMenuCommandId.addNutritionType: _openNutritionTypeDialog,
         AppMenuCommandId.addNutritionTable: _openNutritionBoxDialog,
         AppMenuCommandId.barcodeCaptionSettings: _openBarcodeCaptionSettings,
+        AppMenuCommandId.labelColumnDisplaySettings: _openLabelColumnDisplaySettings,
         AppMenuCommandId.manageScale:
             widget.controller.openScaleConnectSettings,
         AppMenuCommandId.labelPrintSettings:
@@ -834,6 +840,10 @@ class _HomePageManagerState extends State<HomePageManager> {
             _labelPrintSessionController.busy ||
             _scaleOutputSessionController.busy)
           AppMenuCommandId.barcodeCaptionSettings,
+        if (_labelColumnDisplayDialogOpen ||
+            _loadingLabelColumnDisplaySettings ||
+            _labelColumnEditOverlayEntry != null)
+          AppMenuCommandId.labelColumnDisplaySettings,
         if (_labelPrintSessionController.busy)
           AppMenuCommandId.labelPrintSettings,
         if (_scaleOutputSessionController.busy)
@@ -3377,18 +3387,23 @@ class _HomePageManagerState extends State<HomePageManager> {
     }
   }
 
-  void _openLabelColumnEditDialog() {
+  Future<void> _openLabelColumnEditDialog() async {
     final labelSize = _effectiveLabelSize;
     final customerId = Customer.instance?.customerId;
-    if (_labelColumnEditOverlayEntry != null) return;
-    if (!labelColumnEditAllowed(
-      hasLabelSize: labelSize != null,
-      hasCustomer: customerId != null,
+    if (_labelColumnEditOverlayEntry != null ||
+        _labelColumnDisplayDialogOpen ||
+        _loadingLabelColumnDisplaySettings) {
+      return;
+    }
+    bool canOpen() => labelColumnEditAllowed(
+      hasLabelSize: _effectiveLabelSize != null,
+      hasCustomer: Customer.instance != null,
       canEdit: User.instance?.canEdit == true,
       itemDraftCommandBusy: _itemDraftCommandBusy,
       labelColumnEditCommandBusy: _labelColumnEditCommandBusy,
       itemDraftDirty: _itemDraftController?.isDirty == true,
-    )) {
+    );
+    if (!canOpen()) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('미저장 작업을 저장하거나 취소한 뒤 항목을 편집하세요.')),
       );
@@ -3396,6 +3411,24 @@ class _HomePageManagerState extends State<HomePageManager> {
     }
 
     final targetLabelSizeId = labelSize!.labelSizeId;
+    final user = User.instance;
+    late final LabelColumnDisplaySettings displaySettings;
+    _loadingLabelColumnDisplaySettings = true;
+    _syncAppMenuWorkState();
+    try {
+      displaySettings = await LabelColumnDisplaySettingsDao.load();
+    } catch (error) {
+      if (mounted) _showItemDraftError('항목편집 표시 설정을 불러오지 못했습니다.', error);
+      return;
+    } finally {
+      _loadingLabelColumnDisplaySettings = false;
+      if (mounted) _syncAppMenuWorkState();
+    }
+    if (!mounted || User.instance != user ||
+        Customer.instance?.customerId != customerId ||
+        _effectiveLabelSize?.labelSizeId != targetLabelSizeId || !canOpen()) {
+      return;
+    }
     late final OverlayEntry entry;
     entry = OverlayEntry(
       builder: (_) => BlockingModelessDialog(
@@ -3403,6 +3436,7 @@ class _HomePageManagerState extends State<HomePageManager> {
           labelSizeId: targetLabelSizeId,
           customerId: customerId!,
           captionLayers: _barcodeCaptionLayers,
+          displaySettings: displaySettings,
           initialColumns: List<TColumn>.unmodifiable(
             TColumn.datas ?? const <TColumn>[],
           ),
@@ -3435,6 +3469,7 @@ class _HomePageManagerState extends State<HomePageManager> {
     );
     _labelColumnEditOverlayEntry = entry;
     Overlay.of(context).insert(entry);
+    _syncAppMenuWorkState();
   }
 
   Future<void> _saveLabelColumnsAndReload(
@@ -3643,6 +3678,7 @@ class _HomePageManagerState extends State<HomePageManager> {
   void _closeLabelColumnEditDialog() {
     _labelColumnEditOverlayEntry?.remove();
     _labelColumnEditOverlayEntry = null;
+    _syncAppMenuWorkState();
   }
 
   void _closeLoginHistoryDialog() {
@@ -6657,6 +6693,42 @@ class _HomePageManagerState extends State<HomePageManager> {
       if (mounted) _showItemDraftError('하단 텍스트 설정을 불러오지 못했습니다.', error);
     } finally {
       _barcodeCaptionDialogOpen = false;
+      if (mounted) _syncAppMenuWorkState();
+    }
+  }
+
+  Future<void> _openLabelColumnDisplaySettings() async {
+    final user = User.instance;
+    if (!canManageLabelColumnDisplay(user?.grade) ||
+        _labelColumnDisplayDialogOpen ||
+        _loadingLabelColumnDisplaySettings ||
+        _labelColumnEditOverlayEntry != null) {
+      return;
+    }
+    _labelColumnDisplayDialogOpen = true;
+    _syncAppMenuWorkState();
+    try {
+      final settings = await LabelColumnDisplaySettingsDao.load(
+        requireInstalled: true,
+      );
+      if (!mounted || User.instance != user) return;
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => LabelColumnDisplaySettingsDialog(
+          initialSettings: settings,
+          save: (changes) {
+            if (!mounted || User.instance != user) {
+              throw StateError('로그인 상태가 변경되었습니다. 설정 화면을 다시 여세요.');
+            }
+            return LabelColumnDisplaySettingsDao.save(changes);
+          },
+        ),
+      );
+    } catch (error) {
+      if (mounted) _showItemDraftError('항목편집 표시 설정을 불러오지 못했습니다.', error);
+    } finally {
+      _labelColumnDisplayDialogOpen = false;
       if (mounted) _syncAppMenuWorkState();
     }
   }

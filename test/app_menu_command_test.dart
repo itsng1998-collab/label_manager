@@ -99,16 +99,24 @@ void main() {
     };
 
     expect(legacyIds.keys.toSet(), AppMenuCommandId.values.toSet()
-      ..remove(AppMenuCommandId.barcodeCaptionSettings));
+      ..remove(AppMenuCommandId.barcodeCaptionSettings)
+      ..remove(AppMenuCommandId.labelColumnDisplaySettings));
   });
 
-  test('caption settings are directly above scale management for grades 0 through 2', () {
+  test('settings menu orders caption, display and scale with distinct grade limits', () {
     final commands = appMenuCommands.map((command) => command.id).toList();
     const caption = AppMenuCommandId.barcodeCaptionSettings;
-    expect(commands[commands.indexOf(caption) + 1], AppMenuCommandId.manageScale);
+    const display = AppMenuCommandId.labelColumnDisplaySettings;
+    expect(commands[commands.indexOf(caption) + 1], display);
+    expect(commands[commands.indexOf(display) + 1], AppMenuCommandId.manageScale);
     for (final grade in <UserGrade?>[null, ...UserGrade.values]) {
-      final state = AppMenuPolicy(AppMenuPolicyContext(userGrade: grade)).stateFor(caption);
-      expect(state.visible, grade != null && grade.code <= 2);
+      final policy = AppMenuPolicy(AppMenuPolicyContext(
+        userGrade: grade,
+        isAdminConnect: true,
+        isCoopAdminConnect: true,
+      ));
+      expect(policy.stateFor(caption).visible, grade != null && grade.code <= 2);
+      expect(policy.stateFor(display).visible, grade != null && grade.code <= 1);
     }
   });
 }
