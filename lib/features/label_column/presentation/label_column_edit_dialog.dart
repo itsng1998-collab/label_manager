@@ -1717,6 +1717,7 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
   ItemCodeDataResult? _result;
   Future<_BarcodePreviewImage>? _image;
   String? _validationError;
+  double? _itemMenuHeight;
 
   @override
   void didUpdateWidget(covariant _BarcodeTextPreview oldWidget) {
@@ -1766,23 +1767,60 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
   }
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _buildPreview(),
+  );
+
+  void _updateItemMenuHeight(BuildContext pickerContext) {
+    // Measure after layout so the menu can use the dialog's actual bottom edge.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!pickerContext.mounted) return;
+      final picker = pickerContext.findRenderObject();
+      if (picker is! RenderBox || !picker.hasSize) return;
+      RenderBox? surface;
+      pickerContext.visitAncestorElements((element) {
+        final widget = element.widget;
+        if (widget is! Material || widget.type != MaterialType.card) return true;
+        final renderObject = element.findRenderObject();
+        if (renderObject is RenderBox) surface = renderObject;
+        return false;
+      });
+      final dialog = surface;
+      if (dialog == null || !dialog.hasSize) return;
+      final pickerBottom = picker.localToGlobal(
+        picker.size.bottomLeft(Offset.zero),
+        ancestor: dialog,
+      ).dy;
+      final height = (dialog.size.height - pickerBottom)
+          .clamp(0.0, dialog.size.height)
+          .toDouble();
+      if (height != _itemMenuHeight) setState(() => _itemMenuHeight = height);
+    });
+  }
+
+  Widget _buildPreview() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       const Text('이미지 미리보기', style: TextStyle(fontWeight: FontWeight.bold)),
       const SizedBox(height: 8),
-      _DialogDropdown<int>(
-        key: const Key('label-column-barcode-preview-item'),
-        value: _selectedIndex,
-        label: '미리보기 품목',
-        entries: [
-          for (var index = 0; index < widget.items.length; index++)
-            DropdownMenuEntry(value: index, label: widget.items[index].name),
-        ],
-        onChanged: widget.items.isEmpty ? null : (index) => setState(() {
-          _selectedIndex = index;
-          _refresh();
-        }),
+      Builder(
+        builder: (context) {
+          _updateItemMenuHeight(context);
+          return _DialogDropdown<int>(
+            key: const Key('label-column-barcode-preview-item'),
+            value: _selectedIndex,
+            label: '미리보기 품목',
+            menuHeight: _itemMenuHeight,
+            entries: [
+              for (var index = 0; index < widget.items.length; index++)
+                DropdownMenuEntry(value: index, label: widget.items[index].name),
+            ],
+            onChanged: widget.items.isEmpty ? null : (index) => setState(() {
+              _selectedIndex = index;
+              _refresh();
+            }),
+          );
+        },
       ),
       const SizedBox(height: 8),
       Expanded(
@@ -2634,6 +2672,7 @@ class _DialogDropdown<T> extends StatelessWidget {
     required this.entries,
     required this.onChanged,
     this.compact = false,
+    this.menuHeight,
   });
 
   final String? label;
@@ -2641,6 +2680,7 @@ class _DialogDropdown<T> extends StatelessWidget {
   final List<DropdownMenuEntry<T>> entries;
   final ValueChanged<T?>? onChanged;
   final bool compact;
+  final double? menuHeight;
 
   @override
   Widget build(BuildContext context) {
@@ -2651,6 +2691,7 @@ class _DialogDropdown<T> extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) => DropdownMenu<T>(
         width: constraints.maxWidth,
+        menuHeight: menuHeight,
         initialSelection: value,
         textStyle: Theme.of(context).textTheme.bodyMedium,
         label: centerTrailingIcon || label == null ? null : Text(label!),

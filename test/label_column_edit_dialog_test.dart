@@ -838,6 +838,56 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final size in [const Size(900, 600), const Size(1400, 900)]) {
+    testWidgets('preview item menu scrolls within the template dialog at $size', (tester) async {
+      await tester.binding.setSurfaceSize(size);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final requests = <FortuneBarcodeRequest>[];
+      await _pumpDialog(
+        tester,
+        columns: [
+          _column(1, 'BARCODE').copyWith(
+            columnType: barcodeColumnType, userDefineBarcodeText: '#TEXT1',
+          ),
+          _column(2, 'TEXT1', order: 2),
+        ],
+        barcodePreviewItems: [
+          for (var index = 1; index <= 40; index++)
+            (name: '미리보기 $index', values: {2: '$index'}),
+        ],
+        barcodePreviewRenderer: (request) async {
+          requests.add(request);
+          return null;
+        },
+      );
+      await _tapVisible(tester, find.byKey(const Key('label-column-text-keywords')));
+      final picker = find.byKey(const Key('label-column-barcode-preview-item'));
+      final dialogSurface = find.ancestor(
+        of: picker,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is Material && widget.type == MaterialType.card,
+        ),
+      ).first;
+      final bottom = tester.getRect(dialogSurface).bottom;
+      await tester.tap(picker);
+      await tester.pumpAndSettle();
+
+      final first = find.widgetWithText(MenuItemButton, '미리보기 1').last;
+      final list = find.ancestor(of: first, matching: find.byType(Scrollable)).first;
+      final menuSurface = find.ancestor(of: list, matching: find.byType(Material)).first;
+      final menu = tester.getRect(menuSurface);
+      expect(menu.top, closeTo(tester.getRect(picker).bottom, 1));
+      expect(menu.bottom, closeTo(bottom, 1));
+      final last = find.widgetWithText(MenuItemButton, '미리보기 40').last;
+      expect(last.hitTestable(), findsNothing);
+      await tester.scrollUntilVisible(last, 180, scrollable: list);
+      await tester.tap(last);
+      await tester.pumpAndSettle();
+      expect(requests.single.text, '40');
+      expect(find.text('스캔값: 40'), findsOneWidget);
+    });
+  }
+
   for (final failure in ['no-items', 'null-render', 'throw-render']) {
     testWidgets('barcode caption editor handles $failure and cancel at 900x600', (tester) async {
       await tester.binding.setSurfaceSize(const Size(900, 600));
