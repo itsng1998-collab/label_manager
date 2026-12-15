@@ -2075,8 +2075,6 @@ class _PropertyFields extends StatelessWidget {
           _barcodeDropdown(),
           _check('체크디지트 사용', column.useBarcodeCheckDigit, (value) => onChanged(column.copyWith(useBarcodeCheckDigit: value))),
           _check('번호 표시', column.showBarcodeNum, (value) => onChanged(column.copyWith(showBarcodeNum: value))),
-          _check('비율 조절', column.showQRCodeText, (value) => onChanged(column.copyWith(showQRCodeText: value))),
-          _integer('비율', column.qrTextFontSize, (value) => onChanged(column.copyWith(qrTextFontSize: value))),
           _timeBarcodeDropdown(),
           ..._autoFields(),
           _BasicTextTemplateField(

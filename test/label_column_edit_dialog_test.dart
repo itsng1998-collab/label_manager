@@ -731,6 +731,48 @@ void main() {
     expect(tester.widget<EditableText>(editor).controller.text, '바코드');
   });
 
+  testWidgets('1D barcode hides legacy ratio controls without changing saved values', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1300, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    LabelColumnSaveCommand? saved;
+    await _pumpDialog(
+      tester,
+      columns: [
+        _column(1, 'BARCODE').copyWith(
+          columnType: barcodeColumnType,
+          showQRCodeText: true,
+          qrTextFontSize: 20,
+        ),
+        _column(2, 'QR', order: 2).copyWith(columnType: qrColumnType),
+      ],
+      onSave: (command) async => saved = command,
+    );
+
+    expect(find.text('비율 조절'), findsNothing);
+    expect(find.text('비율'), findsNothing);
+    await _tapVisible(tester, find.widgetWithText(CheckboxListTile, '번호 표시'));
+    await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.text('QR').last);
+    await tester.pumpAndSettle();
+    expect(find.text('하단 text 표시'), findsOneWidget);
+    expect(find.text('글꼴 크기'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('label-column-main-save')));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+    await tester.pump();
+    await tester.pump();
+    final barcode = saved!.updatedColumns.single.column;
+    expect(barcode.showBarcodeNum, isFalse);
+    expect(barcode.showQRCodeText, isTrue);
+    expect(barcode.qrTextFontSize, 20);
+    expect(saved!.changedKeysByColumnId[1], {'showBarcodeNum'});
+  });
+
   testWidgets('barcode template picker previews scan data even without raw BARCODE', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
