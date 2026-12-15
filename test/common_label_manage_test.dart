@@ -606,6 +606,33 @@ void main() {
     expect(options.last.excludedFormatIds, isEmpty);
   });
 
+  test(
+    'barcode connection captions follow the selected GS1 format and skip sodium',
+    () {
+      final options = commonLabelBarcodeObjectOptionsFromColumns(
+        [
+          _storedColumn('GS1', typeCode: TColumnType.TYPE_GS1_BARCODE),
+          _storedColumn('BARCODE', typeCode: TColumnType.TYPE_BARCODE)
+              .copyWith(userDefineQRText: '개별'),
+          _storedColumn('SODIUM', typeCode: TColumnType.TYPE_QR_CODE).copyWith(
+            qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_NATRIUM,
+            showQRCodeText: true,
+          ),
+        ],
+        captionLayers: (
+          labelSize: (oneD: '1D', twoD: ''),
+          brand: (oneD: '', twoD: '2D'),
+          customer: null,
+        ),
+      );
+      expect(options[0].humanReadableTextForFormat('code128'), '1D');
+      expect(options[0].humanReadableTextForFormat('dataMatrix'), '2D');
+      expect(options[1].humanReadableTextForFormat('code128'), '개별');
+      expect(options[2].humanReadableTextForFormat('qrCode'), isNull);
+      expect(options[2].showHumanReadableText, isFalse);
+    },
+  );
+
   test('required keywords include only missing-keyword checked columns', () {
     final required = commonLabelRequiredKeywordsFromColumns([
       _column(

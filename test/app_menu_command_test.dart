@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:label_manager/core/app_menu_command.dart';
+import 'package:label_manager/core/app_menu_policy.dart';
+import 'package:label_manager/core/user.dart';
 
 void main() {
   test('inventory has one runtime entry for every stable command ID', () {
@@ -96,6 +98,17 @@ void main() {
       AppMenuCommandId.searchPrintSettings: ['IDM_SEARCH_PRINT_SETUP'],
     };
 
-    expect(legacyIds.keys.toSet(), AppMenuCommandId.values.toSet());
+    expect(legacyIds.keys.toSet(), AppMenuCommandId.values.toSet()
+      ..remove(AppMenuCommandId.barcodeCaptionSettings));
+  });
+
+  test('caption settings are directly above scale management for grades 0 through 2', () {
+    final commands = appMenuCommands.map((command) => command.id).toList();
+    const caption = AppMenuCommandId.barcodeCaptionSettings;
+    expect(commands[commands.indexOf(caption) + 1], AppMenuCommandId.manageScale);
+    for (final grade in <UserGrade?>[null, ...UserGrade.values]) {
+      final state = AppMenuPolicy(AppMenuPolicyContext(userGrade: grade)).stateFor(caption);
+      expect(state.visible, grade != null && grade.code <= 2);
+    }
   });
 }

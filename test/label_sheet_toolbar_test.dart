@@ -1106,13 +1106,13 @@ void main() {
       final workbook = FortuneWorkbook(sheets: [
         FortuneSheet(id: 'label', name: 'Label',
           cells: {const FortuneCellCoord(0, 0): FortuneCell(value: '#GS1AI')},
-          images: const [
+          images: [
             FortuneImage(id: 'barcode', src: 'data:image/png;base64,OLD=',
               left: 10, top: 10, width: 240, height: 120,
               extraFields: {
                 'fortuneBarcode': true, fortuneBarcodeObjectIdExtraKey: '#GS1BARCODE',
                 'barcodeText': 'template', 'barcodeFormatId': 'code128',
-                'barcodeShowText': false, 'preserveTemplateBarcodeFormat': false,
+                'barcodeShowText': showCode, 'preserveTemplateBarcodeFormat': false,
               }),
           ]),
       ]);
@@ -1130,6 +1130,9 @@ void main() {
         final preview = debugItemOutputPreviewForTesting(
           labelSize: _testLabelSizeWithFormData(saved), item: _testItemOfMarket(),
           elementText: '', projectedColumnValues: projected,
+          captionLayers: showCode
+              ? (labelSize: (oneD: '라벨 하단', twoD: '다른 형식'), brand: null, customer: null)
+              : (labelSize: null, brand: null, customer: null),
         ).workbook!;
         expect(preview.activeSheet.cells[const FortuneCellCoord(0, 0)]!.renderedText,
           showCode ? '(00)$value' : value);
@@ -1147,8 +1150,8 @@ void main() {
             return FortuneBarcodeRenderResult(bytes: Uint8List.fromList([1, 2, 3]));
           });
         expect(request!.text, '00$value');
-        expect(request!.humanReadableText, '(00)$value');
-        expect(request!.showHumanReadableText, isFalse);
+        expect(request!.humanReadableText, showCode ? '라벨 하단' : '(00)$value');
+        expect(request!.showHumanReadableText, showCode);
         expect(request!.formatId, 'code128');
         expect(request!.isGs1, isTrue);
         expect(rendered.activeSheet.images.single.extraFields['itemCodeError'], isNull);

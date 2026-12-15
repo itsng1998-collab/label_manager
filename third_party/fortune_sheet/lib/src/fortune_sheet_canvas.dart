@@ -227,6 +227,7 @@ class FortuneObjectConnectionOption {
     this.showHumanReadableText,
     this.captionAlignment = TextAlign.center,
     this.humanReadableText,
+    this.humanReadableTextByFormat = const {},
     this.humanReadableFontFamily,
     this.humanReadableFontSize,
     this.excludedFormatIds = const {},
@@ -240,6 +241,9 @@ class FortuneObjectConnectionOption {
   final bool? showHumanReadableText;
   final TextAlign captionAlignment;
   final String? humanReadableText;
+  final Map<String, String> humanReadableTextByFormat;
+  String? humanReadableTextForFormat(String? formatId) =>
+      humanReadableText ?? humanReadableTextByFormat[formatId];
   final String? humanReadableFontFamily;
   final double? humanReadableFontSize;
   final Set<String> excludedFormatIds;
@@ -25816,7 +25820,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
         showHumanReadableText: showHumanReadableText,
         humanReadableFontFamily: _selectedBarcodeTextFontFamily,
         humanReadableFontSize: _barcodeHumanReadableFontSize,
-        humanReadableText: linkedOption?.humanReadableText,
+        humanReadableText: linkedOption?.humanReadableTextForFormat(format.id),
         captionAlignment: captionAlignment,
         captionGap: captionGap,
         captionAbove: captionAbove,
@@ -28183,7 +28187,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
           showHumanReadableText: showHumanReadableText,
           humanReadableFontFamily: humanReadableFontFamily,
           humanReadableFontSize: humanReadableFontSize,
-          humanReadableText: linkedOption?.humanReadableText,
+          humanReadableText: linkedOption?.humanReadableTextForFormat(formatId),
           captionAlignment: alignment,
           captionGap: gap,
           captionAbove: above,

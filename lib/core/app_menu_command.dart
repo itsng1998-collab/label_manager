@@ -23,6 +23,7 @@ enum AppMenuCommandId {
   addNutritionType,
   addNutritionTable,
   manageFixedColumns,
+  barcodeCaptionSettings,
   manageScale,
   labelPrintSettings,
   scaleOutputPrinterSettings,
@@ -214,6 +215,13 @@ const appMenuCommands = <AppMenuCommandMetadata>[
     permission: AppMenuPermission.systemAdminCommand,
     section: 1,
     availability: AppMenuAvailability.legacyUnreachable,
+  ),
+  AppMenuCommandMetadata(
+    id: AppMenuCommandId.barcodeCaptionSettings,
+    group: AppMenuGroup.settings,
+    label: '하단 텍스트 설정',
+    permission: AppMenuPermission.editable,
+    section: 1,
   ),
   AppMenuCommandMetadata(
     id: AppMenuCommandId.manageScale,

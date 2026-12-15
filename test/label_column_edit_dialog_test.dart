@@ -17,6 +17,7 @@ import 'package:label_manager/features/label_column/domain/label_column_candidat
 import 'package:label_manager/features/label_column/domain/label_column_edit.dart';
 import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
+import 'package:label_manager/features/label_column/domain/barcode_caption_settings.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_print/domain/item_code_data_resolver.dart';
 import 'package:label_manager/features/label_column/presentation/label_column_edit_dialog.dart';
@@ -148,6 +149,7 @@ Future<void> _pumpDialog(
   bool settle = true,
   List<LabelColumnBarcodePreviewItem> barcodePreviewItems = const [],
   FortuneBarcodeRenderer barcodePreviewRenderer = labelSheetBarcodeRenderer,
+  BarcodeCaptionLayers captionLayers = emptyBarcodeCaptionLayers,
 }) async {
   await tester.pumpWidget(
     MaterialApp(
@@ -159,6 +161,7 @@ Future<void> _pumpDialog(
           canSave: () async => true,
           barcodePreviewItems: barcodePreviewItems,
           barcodePreviewRenderer: barcodePreviewRenderer,
+          captionLayers: captionLayers,
           onSave: (command) async {
             if (onDialogSave != null) {
               await onDialogSave(command);
@@ -771,6 +774,24 @@ void main() {
     expect(barcode.showQRCodeText, isTrue);
     expect(barcode.qrTextFontSize, 20);
     expect(saved!.changedKeysByColumnId[1], {'showBarcodeNum'});
+  });
+
+  testWidgets('individual barcode caption hints at the inherited value without copying it', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await _pumpDialog(
+      tester,
+      columns: [_column(1, 'BARCODE').copyWith(
+        columnType: barcodeColumnType, showBarcodeNum: true,
+      )],
+      captionLayers: (labelSize: (oneD: '국내산', twoD: '2D 문구'), brand: null, customer: null),
+    );
+    final caption = find.byKey(const Key('label-column-barcode-caption'));
+    expect(tester.widget<TextFormField>(caption).controller!.text, isEmpty);
+    expect(find.text('(비어 있음 · 라벨크기 설정 "국내산" 사용)'), findsOneWidget);
+    await tester.enterText(caption, '직접 입력');
+    await tester.pumpAndSettle();
+    expect(find.text('(비어 있음 · 라벨크기 설정 "국내산" 사용)'), findsNothing);
   });
 
   testWidgets('barcode template picker previews scan data even without raw BARCODE', (tester) async {

@@ -9,6 +9,7 @@ import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column_base.dart';
 import 'package:label_manager/features/label_column/application/special_columns.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
+import 'package:label_manager/features/label_column/domain/barcode_caption_settings.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_column/domain/special_keyword.dart';
 import 'package:label_manager/features/label_size/data/label_size_dao.dart';
@@ -109,10 +110,17 @@ List<double> commonLabelColumnWidthsForViewport(double viewportWidth) {
 }
 
 List<FortuneObjectConnectionOption> commonLabelBarcodeObjectOptionsFromColumns(
-  Iterable<TColumnBase> columns,
-) {
+  Iterable<TColumnBase> columns, {
+  BarcodeCaptionLayers captionLayers = emptyBarcodeCaptionLayers,
+}) {
   final result = <FortuneObjectConnectionOption>[];
   final seen = <String>{};
+  final inheritedByFormat = {
+    for (final format in labelSheetBarcodeFormats)
+      if (resolveBarcodeCaption(captionLayers,
+        twoD: barcodeCaptionIsTwoDFormat(format.id)).text case final text?)
+        format.id: text,
+  };
   for (final column in columns) {
     if (column is! TColumn) continue;
     final typeCode = column.columnType.code;
@@ -135,6 +143,7 @@ List<FortuneObjectConnectionOption> commonLabelBarcodeObjectOptionsFromColumns(
         : column.columnName.trim();
     final isQr = typeCode == TColumnType.TYPE_QR_CODE;
     final usesQrCaption = isQr && column.qrCodeCreateType.supportsQrCaption;
+    final individual = individualBarcodeCaption(column);
     result.add(
       FortuneObjectConnectionOption(
         value: objectId,
@@ -154,14 +163,8 @@ List<FortuneObjectConnectionOption> commonLabelBarcodeObjectOptionsFromColumns(
         humanReadableFontSize: usesQrCaption && column.qrTextFontSize > 0
             ? column.qrTextFontSize.toDouble()
             : null,
-        humanReadableText: switch (typeCode) {
-          TColumnType.TYPE_BARCODE when column.userDefineQRText.trim().isNotEmpty =>
-            column.userDefineQRText,
-          TColumnType.TYPE_QR_CODE
-              when column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE =>
-            column.userDefineQRText,
-          _ => null,
-        },
+        humanReadableText: individual.trim().isEmpty ? null : individual,
+        humanReadableTextByFormat: isQr && !usesQrCaption ? const {} : inheritedByFormat,
         excludedFormatIds: typeCode == TColumnType.TYPE_GS1_BARCODE
             ? {
                 for (final format in labelSheetBarcodeFormats)
@@ -306,6 +309,7 @@ class CommonLabelManage extends StatefulWidget {
   final String title;
   final LabelSize? labelSize;
   final Map<int, String> imageColumnValues;
+  final BarcodeCaptionLayers captionLayers;
   final VoidCallback? onSheetReady;
   final ValueChanged<Rect>? onGridRectChanged;
   final FutureOr<void> Function()? onBeforeSheetDialog;
@@ -323,6 +327,7 @@ class CommonLabelManage extends StatefulWidget {
     required this.title,
     this.labelSize,
     this.imageColumnValues = const {},
+    this.captionLayers = emptyBarcodeCaptionLayers,
     this.onSheetReady,
     this.onGridRectChanged,
     this.onBeforeSheetDialog,
@@ -374,7 +379,9 @@ class _CommonLabelManageState extends State<CommonLabelManage> {
           columns,
         );
         final barcodeObjectOptions =
-            commonLabelBarcodeObjectOptionsFromColumns(columns);
+            commonLabelBarcodeObjectOptionsFromColumns(
+              columns, captionLayers: widget.captionLayers,
+            );
         final imageObjectOptions = commonLabelImageObjectOptionsFromColumns(
           columns,
         );

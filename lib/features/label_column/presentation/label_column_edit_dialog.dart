@@ -12,6 +12,7 @@ import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_text_template.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_column/domain/natrium_qr.dart';
+import 'package:label_manager/features/label_column/domain/barcode_caption_settings.dart';
 import 'package:label_manager/widgets/blocking_modeless_dialog.dart';
 import 'package:label_manager/utils/regression_debug_log.dart';
 import 'package:label_manager/widgets/swipe_action_table.dart';
@@ -91,6 +92,7 @@ class LabelColumnEditDialog extends StatefulWidget {
     this.loadCustomerCandidates = CustomerColumnDAO.selectByCustomerId,
     this.barcodePreviewItems = const [],
     this.barcodePreviewRenderer = labelSheetBarcodeRenderer,
+    this.captionLayers = emptyBarcodeCaptionLayers,
   });
 
   final int labelSizeId;
@@ -104,6 +106,7 @@ class LabelColumnEditDialog extends StatefulWidget {
   final CustomerColumnCandidatesLoader loadCustomerCandidates;
   final List<LabelColumnBarcodePreviewItem> barcodePreviewItems;
   final FortuneBarcodeRenderer barcodePreviewRenderer;
+  final BarcodeCaptionLayers captionLayers;
 
   @override
   State<LabelColumnEditDialog> createState() => _LabelColumnEditDialogState();
@@ -1370,6 +1373,7 @@ class _LabelColumnEditDialogState extends State<LabelColumnEditDialog> {
                       ],
                       barcodePreviewItems: widget.barcodePreviewItems,
                       barcodePreviewRenderer: widget.barcodePreviewRenderer,
+                      captionLayers: widget.captionLayers,
                       normalizeGs1Column: _normalizeGs1ContainColumns,
                       textKeywords: [
                         (keyword: 'ITEMNAME', name: '품명', typeName: '고정'),
@@ -1428,6 +1432,7 @@ class _BasicTextTemplateField extends StatefulWidget {
     this.previewRenderer = labelSheetBarcodeRenderer,
     this.label = '사용자 정의 text',
     this.maxLength = 200,
+    this.hint,
     this.fieldKey = const Key('label-column-user-define-text'),
     this.editKey = const Key('label-column-text-keywords'),
     this.previewGuide = '사용자 정의 text의 키워드 조합을 스캔값과 하단 글자에 사용합니다.',
@@ -1442,6 +1447,7 @@ class _BasicTextTemplateField extends StatefulWidget {
   final FortuneBarcodeRenderer previewRenderer;
   final String label;
   final int? maxLength;
+  final String? hint;
   final Key fieldKey;
   final Key editKey;
   final String previewGuide;
@@ -1501,6 +1507,10 @@ class _BasicTextTemplateFieldState extends State<_BasicTextTemplateField> {
       style: const TextStyle(fontSize: 13),
       decoration: InputDecoration(
         labelText: widget.label,
+        hintText: widget.hint,
+        floatingLabelBehavior: widget.hint == null
+            ? FloatingLabelBehavior.auto
+            : FloatingLabelBehavior.always,
         border: const OutlineInputBorder(),
         isDense: true,
         contentPadding: const EdgeInsets.fromLTRB(10, 12, 10, 4),
@@ -2193,6 +2203,7 @@ class _PropertyFields extends StatelessWidget {
     required this.previewColumns,
     required this.barcodePreviewItems,
     required this.barcodePreviewRenderer,
+    required this.captionLayers,
     required this.normalizeGs1Column,
   });
 
@@ -2205,6 +2216,7 @@ class _PropertyFields extends StatelessWidget {
   final List<TColumn> previewColumns;
   final List<LabelColumnBarcodePreviewItem> barcodePreviewItems;
   final FortuneBarcodeRenderer barcodePreviewRenderer;
+  final BarcodeCaptionLayers captionLayers;
   final TColumn Function(TColumn) normalizeGs1Column;
 
   ItemCodeDataResult _resolveBarcodePreview(
@@ -2234,17 +2246,22 @@ class _PropertyFields extends StatelessWidget {
         column: source, columns: specs, columnValue: value,
         referenceAt: referenceAt,
       ),
+      captionLayers: captionLayers,
     ).resolve(spec);
   }
 
   Widget _barcodeCaptionField({required bool isQr}) {
     final key = isQr ? 'label-column-qr-caption' : 'label-column-barcode-caption';
+    final inherited = resolveBarcodeCaption(captionLayers, twoD: isQr);
     return _BasicTextTemplateField(
       value: column.userDefineQRText,
       keywords: textKeywords,
       enabled: enabled && (isQr || column.showBarcodeNum),
       onChanged: (value) => onChanged(column.copyWith(userDefineQRText: value)),
       label: '하단 text',
+      hint: inherited.text == null || column.userDefineQRText.trim().isNotEmpty
+          ? null
+          : '(비어 있음 · ${inherited.source.label} 설정 "${inherited.text}" 사용)',
       maxLength: isQr ? null : 200,
       fieldKey: Key(key),
       editKey: Key('$key-keywords'),

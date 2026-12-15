@@ -5,6 +5,7 @@ import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_column/domain/column_text_template.dart';
 import 'package:label_manager/features/label_column/domain/natrium_qr.dart';
+import 'package:label_manager/features/label_column/domain/barcode_caption_settings.dart';
 
 @immutable
 class ItemCodeColumnSpec {
@@ -89,6 +90,7 @@ class ItemCodeDataResult {
     required this.barcodeFormatId,
     required this.barcodeFormatLabel,
     required this.showText,
+    this.captionOverride,
     this.warning,
     this.error,
   });
@@ -99,10 +101,11 @@ class ItemCodeDataResult {
   final String barcodeFormatId;
   final String barcodeFormatLabel;
   final bool showText;
+  final String? captionOverride;
   final String? warning;
   final String? error;
 
-  String? get barcodeDisplayTextOverride => switch (column.typeCode) {
+  String? get barcodeDisplayTextOverride => captionOverride ?? switch (column.typeCode) {
     TColumnType.TYPE_BARCODE
         when column.hasBarcodeTextTemplate || column.hasBarcodeCaptionTemplate =>
       displayText,
@@ -158,6 +161,7 @@ class ItemCodeDataResolver {
     required this.columnValue,
     this.tokenColumnValue,
     this.gs1Definitions = const {},
+    this.captionLayers = emptyBarcodeCaptionLayers,
   });
 
   final String itemName;
@@ -167,6 +171,7 @@ class ItemCodeDataResolver {
   /// Allows callers to supply DATE_FORMAT_NONE values for date-like tokens.
   final String Function(ItemCodeColumnSpec column)? tokenColumnValue;
   final Map<String, Gs1AiDefinition> gs1Definitions;
+  final BarcodeCaptionLayers captionLayers;
 
   List<ItemCodeDataResult> resolveViewerData() => [
     for (final column in columns)
@@ -366,20 +371,32 @@ class ItemCodeDataResolver {
     required String formatId,
     String? warning,
     String? error,
-  }) => ItemCodeDataResult(
-    column: column,
-    data: data,
-    displayText: column.hasBarcodeCaptionTemplate
-        ? _replaceTokens(column.userDefineText)
-        : displayText,
-    barcodeFormatId: formatId,
-    barcodeFormatLabel: _formatLabel(formatId),
-    showText: _isQrColumn(column)
-        ? column.supportsQrCaption && column.showQrText
-        : column.showBarcodeText,
-    warning: warning,
-    error: error,
-  );
+  }) {
+    final qr = _isQrColumn(column);
+    final customQr = qr && column.createType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE;
+    final caption = _isBarcodeColumn(column) && (!qr || column.supportsQrCaption)
+        ? resolveBarcodeCaption(
+            captionLayers,
+            twoD: barcodeCaptionIsTwoDFormat(formatId),
+            individual: column.hasBarcodeCaptionTemplate || customQr
+                ? column.userDefineText
+                : '',
+          ).text
+        : null;
+    final resolvedCaption = caption == null ? null : _replaceTokens(caption);
+    return ItemCodeDataResult(
+      column: column,
+      data: data,
+      displayText: resolvedCaption ??
+          (customQr && error == null && data.trim().isNotEmpty ? data : displayText),
+      captionOverride: resolvedCaption,
+      barcodeFormatId: formatId,
+      barcodeFormatLabel: _formatLabel(formatId),
+      showText: qr ? column.supportsQrCaption && column.showQrText : column.showBarcodeText,
+      warning: warning,
+      error: error,
+    );
+  }
 
   String? _missingQrConfiguration(ItemCodeColumnSpec column) {
     if (!_isQrColumn(column)) return null;

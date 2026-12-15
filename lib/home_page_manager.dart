@@ -55,6 +55,9 @@ import 'package:label_manager/features/brand/domain/brand.dart';
 import 'package:label_manager/features/label_sheet/data/common_label_import_dao.dart';
 import 'package:label_manager/features/label_sheet/presentation/common_label_import_dialog.dart';
 import 'package:label_manager/features/label_column/data/column_dao.dart';
+import 'package:label_manager/features/label_column/data/barcode_caption_settings_dao.dart';
+import 'package:label_manager/features/label_column/domain/barcode_caption_settings.dart';
+import 'package:label_manager/features/label_column/presentation/barcode_caption_settings_dialog.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_text_template.dart';
 import 'package:label_manager/features/cooperator/domain/cooperator.dart';
@@ -598,6 +601,8 @@ class _HomePageManagerState extends State<HomePageManager> {
   bool _scaleOutputRowsDirty = true;
   List<int> _itemDraftTargetMarketIds = const [];
   int? _itemDraftLoadedCustomerId;
+  Map<BarcodeCaptionScope, BarcodeCaptionValues> _barcodeCaptionSettings = const {};
+  bool _barcodeCaptionDialogOpen = false;
   int? _itemDraftLoadedBrandId;
   int? _itemDraftLoadedLabelSizeId;
   int? _itemDraftLoadedMarketId;
@@ -790,6 +795,7 @@ class _HomePageManagerState extends State<HomePageManager> {
         AppMenuCommandId.editItemInfo: _openItemInfoDialog,
         AppMenuCommandId.addNutritionType: _openNutritionTypeDialog,
         AppMenuCommandId.addNutritionTable: _openNutritionBoxDialog,
+        AppMenuCommandId.barcodeCaptionSettings: _openBarcodeCaptionSettings,
         AppMenuCommandId.manageScale:
             widget.controller.openScaleConnectSettings,
         AppMenuCommandId.labelPrintSettings:
@@ -824,6 +830,10 @@ class _HomePageManagerState extends State<HomePageManager> {
             scaleOutputEditing: _scaleOutputPageController.hasActiveEditing,
           ),
       busyCommands: {
+        if (_barcodeCaptionDialogOpen ||
+            _labelPrintSessionController.busy ||
+            _scaleOutputSessionController.busy)
+          AppMenuCommandId.barcodeCaptionSettings,
         if (_labelPrintSessionController.busy)
           AppMenuCommandId.labelPrintSettings,
         if (_scaleOutputSessionController.busy)
@@ -1244,6 +1254,15 @@ class _HomePageManagerState extends State<HomePageManager> {
   }
 
   LabelSize? get _effectiveLabelSize => _currentLabelSize;
+
+  BarcodeCaptionLayers get _barcodeCaptionLayers {
+    final customerId = Customer.instance?.customerId;
+    final label = _effectiveLabelSize;
+    if (customerId == null || label == null) return emptyBarcodeCaptionLayers;
+    return barcodeCaptionLayers(_barcodeCaptionSettings, (
+      customerId: customerId, brandId: label.brandId, labelSizeId: label.labelSizeId,
+    ));
+  }
   String get _labelContentKey =>
       homeLabelContentKey(_effectiveLabelSize, _labelSetupRevision);
 
@@ -1841,6 +1860,7 @@ class _HomePageManagerState extends State<HomePageManager> {
         market: market,
         user: User.instance,
       );
+      final captions = await BarcodeCaptionSettingsDao.load(customer!.customerId);
       final emptyElementPayload = labelSheetEncodeWorkbookSave(
         _itemElementWorkbook('', labelSize),
       );
@@ -1848,6 +1868,7 @@ class _HomePageManagerState extends State<HomePageManager> {
       _disposeItemDraftController();
       _disposeAutoItemUpdateDraftController();
       _currentLabelSize = labelSize;
+      _barcodeCaptionSettings = captions;
       _itemDraftTargetMarketIds = session.targetMarketIds;
       _rtfPreviewReadyKey = null;
       _commonLabelTabActivated = false;
@@ -1864,7 +1885,7 @@ class _HomePageManagerState extends State<HomePageManager> {
       widget.onLabelSizeChanged(labelSize);
       _itemDraftController = session.draftController;
       _itemDraftController!.addListener(_handleItemDraftDirtyChanged);
-      _itemDraftLoadedCustomerId = customer!.customerId;
+      _itemDraftLoadedCustomerId = customer.customerId;
       _itemDraftLoadedBrandId = labelSize.brandId;
       _itemDraftLoadedLabelSizeId = labelSize.labelSizeId;
       _itemDraftLoadedMarketId = market!.marketId;
@@ -2678,6 +2699,7 @@ class _HomePageManagerState extends State<HomePageManager> {
         referenceAt: referenceAt,
       ),
       gs1Definitions: Gs1AiDefinitions.values,
+      captionLayers: _barcodeCaptionLayers,
     ).resolveViewerData();
     ItemManagerDebugLog.event(
       'qrViewer',
@@ -3380,6 +3402,7 @@ class _HomePageManagerState extends State<HomePageManager> {
         child: LabelColumnEditDialog(
           labelSizeId: targetLabelSizeId,
           customerId: customerId!,
+          captionLayers: _barcodeCaptionLayers,
           initialColumns: List<TColumn>.unmodifiable(
             TColumn.datas ?? const <TColumn>[],
           ),
@@ -5065,6 +5088,7 @@ class _HomePageManagerState extends State<HomePageManager> {
                   key: ValueKey('common_label:$_labelContentKey'),
                   title: '공용라벨관리',
                   labelSize: _effectiveLabelSize,
+                  captionLayers: _barcodeCaptionLayers,
                   imageColumnValues: _commonLabelImageColumnValues(),
                   onSheetReady: _handleCommonLabelSheetReady,
                   onGridRectChanged: _handleCommonLabelGridRectChanged,
@@ -5289,6 +5313,7 @@ class _HomePageManagerState extends State<HomePageManager> {
         rowIdentity: rowIdentity ?? 'item:${selected.item.itemId}',
         labelSize: _effectiveLabelSize,
         referenceAt: referenceAt,
+        captionLayers: _barcodeCaptionLayers,
         projectedColumnValues: projectedColumnValues,
         elementPreviewZoomController: _itemElementPreviewZoomController,
         outputPreviewZoomController: _itemOutputPreviewZoomController,
@@ -6263,6 +6288,7 @@ class _HomePageManagerState extends State<HomePageManager> {
         ...columns,
       ]),
       outputCaptureController: _labelPrintCaptureController,
+      captionLayers: _barcodeCaptionLayers,
       printOptions: _labelPrintOptions(row, _labelPrintSessionController.settings),
       referenceAt: referenceAt,
       projectedColumnValues: projectedColumnValues,
@@ -6326,6 +6352,7 @@ class _HomePageManagerState extends State<HomePageManager> {
         ...columns,
       ]),
       outputCaptureController: _scaleOutputCaptureController,
+      captionLayers: _barcodeCaptionLayers,
       referenceAt: referenceAt,
       projectedColumnValues: projectedColumnValues,
       zoomToolbarPlacement: LabelSheetZoomToolbarPlacement.hidden,
@@ -6570,6 +6597,70 @@ class _HomePageManagerState extends State<HomePageManager> {
     }
   }
 
+  Future<void> _openBarcodeCaptionSettings() async {
+    final customer = Customer.instance;
+    if (customer == null ||
+        User.instance?.canEdit != true ||
+        _barcodeCaptionDialogOpen ||
+        _labelPrintSessionController.busy ||
+        _scaleOutputSessionController.busy) return;
+    _barcodeCaptionDialogOpen = true;
+    _syncAppMenuWorkState();
+    try {
+      final customerId = customer.customerId;
+      final settings = await BarcodeCaptionSettingsDao.load(
+        customerId, requireInstalled: true,
+      );
+      final brands = await BrandDAO.selectByCustomerIdByBrandOrder(customerId);
+      if (!mounted || Customer.instance?.customerId != customerId ||
+          User.instance?.canEdit != true) return;
+      if (brands == null) throw StateError('브랜드 정보를 불러오지 못했습니다.');
+      final currentSettings = Map<BarcodeCaptionScope, BarcodeCaptionValues>.of(settings);
+      await showBlockingModelessOverlayDialog<void>(
+        context: context,
+        builder: (context, close) => BarcodeCaptionSettingsDialog(
+          customerId: customerId,
+          customerName: customer.customerName,
+          brands: brands,
+          initialSettings: settings,
+          loadLabelSizes: (brandId) async =>
+              await LabelSizeDAO.selectByBrandIdByLabelSizeOrder(brandId) ??
+              (throw StateError('라벨크기를 불러오지 못했습니다.')),
+          loadColumns: (labelSizeId) async =>
+              await TColumnDAO.selectByLabelSizeId(labelSizeId) ??
+              (throw StateError('라벨 항목을 불러오지 못했습니다.')),
+          save: (scope, values) async {
+            if (!mounted || Customer.instance?.customerId != customerId ||
+                scope.customerId != customerId || User.instance?.canEdit != true ||
+                _labelPrintSessionController.busy || _scaleOutputSessionController.busy) {
+              throw StateError('현재 하단 텍스트 설정을 저장할 수 없습니다.');
+            }
+            await BarcodeCaptionSettingsDao.save(scope, values);
+            currentSettings[scope] = values;
+            if (!mounted || Customer.instance?.customerId != customerId) return;
+            setState(() => _barcodeCaptionSettings = Map.unmodifiable(currentSettings));
+            if (_commonLabelTabActivated) {
+              refreshCommonLabelTabContent(
+                controller: _tabController,
+                buildContent: () =>
+                    _buildTabs().firstWhere((tab) => tab.value == 'common_label').content,
+              );
+            }
+            if (_itemPreviewWindow?.isVisible == true) _showItemPreviewWindow();
+            _labelPrintSessionController.refreshPreview();
+            _scaleOutputSessionController.refreshPreview();
+          },
+          close: () => close(null),
+        ),
+      );
+    } catch (error) {
+      if (mounted) _showItemDraftError('하단 텍스트 설정을 불러오지 못했습니다.', error);
+    } finally {
+      _barcodeCaptionDialogOpen = false;
+      if (mounted) _syncAppMenuWorkState();
+    }
+  }
+
   Future<void> _connectScaleOutput() async {
     final info = _scaleOutputSessionController.connectInfo;
     _scaleOutputSessionController.setConnectionState(
@@ -6790,6 +6881,7 @@ class _HomePageManagerState extends State<HomePageManager> {
             ).workbook,
             referenceAt: requestedAt,
             projectedColumnValues: unit.projectedColumnValues,
+            captionLayers: _barcodeCaptionLayers,
           ).workbook,
         );
         final captureOwnerReady = await waitForLabelSheetOutputCaptureOwner(
@@ -9023,6 +9115,7 @@ class _ItemPreviewPanel extends StatefulWidget {
     this.labelSize,
     this.referenceAt,
     this.projectedColumnValues,
+    this.captionLayers = emptyBarcodeCaptionLayers,
     this.elementPreviewZoomController,
     this.outputPreviewZoomController,
     this.elementEditingLifecycleController,
@@ -9034,6 +9127,7 @@ class _ItemPreviewPanel extends StatefulWidget {
   final LabelSize? labelSize;
   final DateTime? referenceAt;
   final Map<int, String>? projectedColumnValues;
+  final BarcodeCaptionLayers captionLayers;
   final LabelSheetZoomController? elementPreviewZoomController;
   final LabelSheetZoomController? outputPreviewZoomController;
   final LabelSheetEditingLifecycleController?
@@ -9394,6 +9488,7 @@ class _ItemPreviewPanelState extends State<_ItemPreviewPanel> {
       elementWorkbook: _elementForm.workbook,
       referenceAt: widget.referenceAt,
       projectedColumnValues: widget.projectedColumnValues,
+      captionLayers: widget.captionLayers,
       imageObjectIds: resolvedImageObjectIds,
       barcodeObjectIds: resolvedBarcodeObjectIds,
       zoomController: _outputPreviewZoomController,
@@ -9637,6 +9732,7 @@ class _ItemOutputPreviewTab extends StatefulWidget {
     this.outputCaptureController,
     this.referenceAt,
     this.projectedColumnValues,
+    this.captionLayers = emptyBarcodeCaptionLayers,
     this.zoomToolbarPlacement =
         LabelSheetZoomToolbarPlacement.previewTabAreaEnd,
     this.zoomController,
@@ -9653,6 +9749,7 @@ class _ItemOutputPreviewTab extends StatefulWidget {
   final LabelSheetOutputCaptureController? outputCaptureController;
   final DateTime? referenceAt;
   final Map<int, String>? projectedColumnValues;
+  final BarcodeCaptionLayers captionLayers;
   final LabelSheetZoomToolbarPlacement zoomToolbarPlacement;
   final LabelSheetZoomController? zoomController;
   final fs.FortuneBarcodeRenderer barcodeRenderer;
@@ -9692,6 +9789,7 @@ class _ItemOutputPreviewTabState extends State<_ItemOutputPreviewTab> {
       elementWorkbook: widget.elementWorkbook,
       referenceAt: previewAt,
       projectedColumnValues: widget.projectedColumnValues,
+      captionLayers: widget.captionLayers,
     );
     final identity = _itemOutputPreviewIdentityKey(
       labelSizeId: widget.labelSize?.labelSizeId,
@@ -10068,6 +10166,7 @@ debugItemOutputPreviewForTesting({
   fs.FortuneWorkbook? elementWorkbook,
   DateTime? referenceAt,
   Map<int, String>? projectedColumnValues,
+  BarcodeCaptionLayers captionLayers = emptyBarcodeCaptionLayers,
 }) => _itemOutputPreview(
   labelSize: labelSize,
   item: item,
@@ -10075,6 +10174,7 @@ debugItemOutputPreviewForTesting({
   elementWorkbook: elementWorkbook,
   referenceAt: referenceAt ?? DateTime.now(),
   projectedColumnValues: projectedColumnValues,
+  captionLayers: captionLayers,
 );
 
 @visibleForTesting
@@ -10116,6 +10216,7 @@ fs.FortuneWorkbook debugMaterializeItemImagesForTesting(
   fs.FortuneWorkbook? elementWorkbook,
   required DateTime referenceAt,
   Map<int, String>? projectedColumnValues,
+  BarcodeCaptionLayers captionLayers = emptyBarcodeCaptionLayers,
 }) {
   final mappingTrace = itemOutputPreviewMappingDebugEnabled
       ? ItemManagerDebugLog.nextTrace('itemOutputPreviewMapping')
@@ -10201,6 +10302,7 @@ fs.FortuneWorkbook debugMaterializeItemImagesForTesting(
           referenceAt: referenceAt,
         ),
         gs1Definitions: Gs1AiDefinitions.values,
+        captionLayers: captionLayers,
       ),
       elementCell: _itemElementCellFromWorkbook(
         elementWorkbook ?? _itemElementWorkbook(elementText, labelSize),

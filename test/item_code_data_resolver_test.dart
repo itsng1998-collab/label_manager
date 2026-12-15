@@ -3,10 +3,46 @@ import 'package:label_manager/features/gs1/data/gs1_ai_dao.dart';
 import 'package:label_manager/features/gs1/domain/gs1_ai_definition.dart';
 import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
+import 'package:label_manager/features/label_column/domain/barcode_caption_settings.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_print/domain/item_code_data_resolver.dart';
 
 void main() {
+  test('caption priority is per dimension and limited to the selected customer', () {
+    const scope = (customerId: 1, brandId: 2, labelSizeId: 3);
+    final settings = <BarcodeCaptionScope, BarcodeCaptionValues>{
+      scope: (oneD: '라벨', twoD: ' '),
+      (customerId: 1, brandId: 2, labelSizeId: null): (oneD: '', twoD: '브랜드'),
+      (customerId: 1, brandId: null, labelSizeId: null): (oneD: '거래처', twoD: ''),
+      (customerId: 9, brandId: 2, labelSizeId: 3): (oneD: '다른 거래처', twoD: ''),
+    };
+    final layers = barcodeCaptionLayers(settings, scope);
+    expect(resolveBarcodeCaption(layers, twoD: false, individual: '개별'),
+      (text: '개별', source: BarcodeCaptionSource.individual));
+    expect(resolveBarcodeCaption(layers, twoD: false),
+      (text: '라벨', source: BarcodeCaptionSource.labelSize));
+    expect(resolveBarcodeCaption(layers, twoD: true),
+      (text: '브랜드', source: BarcodeCaptionSource.brand));
+    expect(resolveBarcodeCaption(barcodeCaptionLayers(settings, scope, includeSelf: false),
+      twoD: false), (text: '거래처', source: BarcodeCaptionSource.customer));
+    expect(resolveBarcodeCaption(barcodeCaptionLayers(settings,
+      (customerId: 2, brandId: 2, labelSizeId: 3)), twoD: false),
+      (text: null, source: BarcodeCaptionSource.barcode));
+  });
+
+  test('basic QR inherits a caption without changing the scan value', () {
+    final qr = _column(id: 1, keyword: 'QR', name: 'QR',
+      type: TColumnType.TYPE_QR_CODE, text: '숨긴 개별값');
+    final result = ItemCodeDataResolver(
+      itemName: '품목',
+      columns: [qr],
+      columnValue: (_) => '원본',
+      captionLayers: (labelSize: null, brand: (oneD: '1D', twoD: '브랜드 #ITEMNAME'), customer: null),
+    ).resolve(qr);
+    expect(result.data, '원본');
+    expect(result.barcodeDisplayTextOverride, '브랜드 품목');
+  });
+
   for (final format in [
     BarcodeType.QrCode,
     BarcodeType.MicroQrCode,
@@ -567,12 +603,14 @@ void main() {
         itemName: '매운 면',
         columns: columns,
         columnValue: (id) => values[id] ?? '',
+        captionLayers: (labelSize: (oneD: '1D', twoD: '숨김'), brand: null, customer: null),
       ).resolveViewerData().single;
 
       expect(result.data, contains('i=%EB%A7%A4%EC%9A%B4%20%EB%A9%B4'));
       expect(result.data, contains('p=A%09B'));
       expect(result.data, contains('&n=259&t=100%20g&nn=86'));
       expect(result.showText, isFalse);
+      expect(result.barcodeDisplayTextOverride, isNull);
       final metadata = itemCodeBarcodeMetadata(
         {'barcodeShowText': true, 'barcodeCaptionAlignment': 'right'},
         result, preserveTemplateBarcodeFormat: true,
@@ -614,10 +652,10 @@ void main() {
       final resolver = ItemCodeDataResolver(
         itemName: '품목',
         columns: columns,
-        columnValue: (id) => {1: '123', 2: 'LOT-A', 3: 'display-date'}[id]!,
+        columnValue: (id) => {1: '123', 2: 'LOT-A', 3: 'display-date'}[id] ?? '',
         tokenColumnValue: (column) => column.columnId == 3
             ? '250101'
-            : {1: '123', 2: 'LOT-A'}[column.columnId]!,
+            : {1: '123', 2: 'LOT-A'}[column.columnId] ?? '',
         gs1Definitions: const {
           '01': Gs1AiDefinition(
             code: '01',
@@ -648,6 +686,19 @@ void main() {
 
       final result = resolver.resolve(gs1);
       expect(result.error, isNull);
+      final inheritedResolver = ItemCodeDataResolver(
+        itemName: resolver.itemName, columns: columns,
+        columnValue: resolver.columnValue, tokenColumnValue: resolver.tokenColumnValue,
+        gs1Definitions: resolver.gs1Definitions,
+        captionLayers: (labelSize: (oneD: '1D #ITEMNAME', twoD: '2D #ITEMNAME'),
+          brand: null, customer: null),
+      );
+      for (final (format, expected) in [('code128', '1D 품목'), ('qrCode', '2D 품목'),
+        ('dataMatrix', '2D 품목')]) {
+        final inherited = inheritedResolver.resolve(gs1, templateFormatId: format);
+        expect(inherited.data, result.data);
+        expect(inherited.barcodeDisplayTextOverride, expected);
+      }
       expect(result.data, '10LOT-A${String.fromCharCode(29)}011233102250101');
       expect(result.displayText, '(10)LOT-A(01)123(3102)250101');
     });
