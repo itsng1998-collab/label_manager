@@ -718,6 +718,88 @@ void main() {
     expect(updated.first.copyWith(columnName: '수정').persistedWidth, 31);
   });
 
+  testWidgets('common label import depends on form and keywords, not save state', (
+    tester,
+  ) async {
+    final previousColumns = TColumn.datas;
+    final previousSpecial = TColumnSpecial.datas;
+    addTearDown(() {
+      TColumn.datas = previousColumns;
+      TColumnSpecial.datas = previousSpecial;
+    });
+    TColumn.datas = [];
+    TColumnSpecial.datas = [];
+    await tester.binding.setSurfaceSize(const Size(1200, 800));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const label = LabelSize(labelSizeId: 10, brandId: 1, labelSizeName: 'test');
+    var imports = 0;
+    Future<void> pumpLabel(LabelSize target) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CommonLabelManage(
+              key: ValueKey(target.labelSizeId),
+              title: '공용라벨관리',
+              labelSize: target,
+              onLoadCommonLabel: () {
+                imports++;
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    FortuneSheetApp sheet() =>
+        tester.widget<FortuneSheetApp>(find.byType(FortuneSheetApp));
+    Set<String> disabled() =>
+        sheet().settings!.contextMenuDisabledItemsBuilder!();
+    bool saveDisabled() => sheet().settings!.customToolbarItems
+        .singleWhere((item) => item.key == labelSheetSaveToolbarCommand)
+        .disabled;
+
+    await pumpLabel(label);
+    expect(disabled(), isNot(contains(fortuneContextLoadCommonLabelCommand)));
+
+    final canvas = tester.getTopLeft(find.byType(FortuneSheetCanvas));
+    await tester.tapAt(canvas + const Offset(170, 125));
+    await tester.pumpAndSettle();
+    expect(saveDisabled(), isFalse);
+    expect(disabled(), isNot(contains(fortuneContextLoadCommonLabelCommand)));
+    await sheet().settings!.onContextMenuCommand!(fortuneContextLoadCommonLabelCommand);
+    expect(imports, 1);
+
+    sheet().controller!.setCellValue(0, 0, '미저장 라벨');
+    await tester.pumpAndSettle();
+    expect(disabled(), contains(fortuneContextLoadCommonLabelCommand));
+    await sheet().settings!.onContextMenuCommand!(fortuneContextLoadCommonLabelCommand);
+    expect(imports, 1);
+
+    TColumn.datas = [_storedColumn('TEST', typeCode: TColumnType.TYPE_BASE)];
+    await pumpLabel(const LabelSize(
+      labelSizeId: 11,
+      brandId: 1,
+      labelSizeName: 'keyword only',
+    ));
+    expect(saveDisabled(), isTrue);
+    expect(disabled(), contains(fortuneContextLoadCommonLabelCommand));
+
+    TColumn.datas = [];
+    await pumpLabel(const LabelSize(
+      labelSizeId: 12,
+      brandId: 1,
+      labelSizeName: 'form only',
+      labelSizeCommon: LabelSizeCommon(
+        width: 100,
+        height: 100,
+        rtf: 'stored form data',
+      ),
+    ));
+    expect(saveDisabled(), isTrue);
+    expect(disabled(), contains(fortuneContextLoadCommonLabelCommand));
+  });
+
   testWidgets('common label save advances captured image size without replacing newer draft', (
     tester,
   ) async {

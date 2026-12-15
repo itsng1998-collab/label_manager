@@ -391,7 +391,9 @@ class _CommonLabelManageState extends State<CommonLabelManage> {
                 child: ClipRect(
                   child: LabelSheetPage(
                     labelSize: widget.labelSize,
-                    onLoadCommonLabel: widget.onLoadCommonLabel,
+                    onLoadCommonLabel: columns.isEmpty
+                        ? widget.onLoadCommonLabel
+                        : null,
                     nutritionBoxListLoader: widget.nutritionBoxListLoader,
                     onPrepareNutritionTableInsert: (box) async {
                       final prepare = widget.onPrepareNutritionTableInsert;

@@ -1117,6 +1117,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   FortuneWorkbook? _workbookBeforeLastChange;
   int _zoomPercent = labelSheetDefaultZoomPercent;
   bool _isDirty = false;
+  bool _labelSheetSaveInProgress = false;
   bool _controllerRebuildScheduled = false;
   bool _rtfSnackBarVisible = false;
   int _rtfSnackBarGeneration = 0;
@@ -2853,6 +2854,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   }
 
   Future<void> _handleSave() async {
+    if (_labelSheetSaveInProgress) return;
     fortuneSheetDebugLog('label sheet save toolbar click');
     if (!_controller.finalizeActiveObjectPropertyDraft()) return;
     final callback = widget.onSave;
@@ -2863,6 +2865,7 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
       _currentWorkbookForLabelFile(),
       fallbackPhysicalSize: _gridClientSize,
     );
+    _labelSheetSaveInProgress = true;
     try {
       final result = await Future<LabelSheetSaveResult>.sync(
         () => callback(
@@ -2877,6 +2880,8 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
     } catch (e) {
       fortuneSheetDebugLog('label sheet save failed: $e');
       return;
+    } finally {
+      _labelSheetSaveInProgress = false;
     }
     if (mounted) {
       setState(() {
@@ -2894,20 +2899,38 @@ class _LabelSheetWorkbenchState extends State<LabelSheetWorkbench>
   }
 
   Set<String> _labelFileContextMenuDisabledItems() {
+    final hasSaveContent =
+        labelSheetWorkbookHasSaveContent(_currentWorkbookForLabelFile());
     return {
-      if (!labelSheetWorkbookHasSaveContent(_currentWorkbookForLabelFile()))
-        fortuneContextExportLabelFileCommand,
-      if (widget.onLoadCommonLabel == null || !widget.canEditObjects ||
-          _isDirty || _controller.projectedCanonicalChange ||
-          _controller.barcodePropertyRenderPending || _nutritionTableInsertBusy)
+      if (!hasSaveContent) fortuneContextExportLabelFileCommand,
+      if (_commonLabelImportBlockReason(hasSaveContent) != null)
         fortuneContextLoadCommonLabelCommand,
     };
   }
 
+  String? _commonLabelImportBlockReason(bool hasSheetContent) {
+    if (_labelSheetSaveInProgress ||
+        _controller.projectedCanonicalChange ||
+        _controller.barcodePropertyRenderPending ||
+        _nutritionTableInsertBusy) {
+      return '진행 중인 작업을 완료한 뒤 공용 라벨을 불러오세요.';
+    }
+    if (!widget.canEditObjects) return '편집 권한이 없습니다.';
+    if (widget.onLoadCommonLabel == null ||
+        hasSheetContent ||
+        (widget.labelSize?.labelSizeCommon?.rtf.trim().isNotEmpty ?? false)) {
+      return '양식과 키워드가 없는 라벨에만 공용 라벨을 불러올 수 있습니다.';
+    }
+    return null;
+  }
+
   Future<void> _handleLoadCommonLabel() async {
-    if (_labelFileContextMenuDisabledItems().contains(fortuneContextLoadCommonLabelCommand)) {
+    final reason = _commonLabelImportBlockReason(
+      labelSheetWorkbookHasSaveContent(_currentWorkbookForLabelFile()),
+    );
+    if (reason != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('미저장 편집을 저장하거나 취소한 뒤 공용 라벨을 불러오세요.')),
+        SnackBar(content: Text(reason)),
       );
       return;
     }

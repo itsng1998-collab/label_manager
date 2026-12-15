@@ -3281,7 +3281,7 @@ class _HomePageManagerState extends State<HomePageManager> {
           itemDraftCommandBusy: _itemDraftCommandBusy,
           labelColumnEditCommandBusy: _labelColumnEditCommandBusy,
           itemDraftDirty: _itemDraftController?.isDirty == true,
-        ) || _commonLabelSheetDirty || _itemManagerQueryDepth > 0 ||
+        ) || _itemManagerQueryDepth > 0 ||
         _itemManageController.hasActiveEditing ||
         _labelPrintSessionController.busy || _blockHomeDataContextChange()) {
       _showItemDraftError('공용 라벨 불러오기', '미저장 편집 또는 진행 중인 작업을 완료하고 편집 권한을 확인하세요.');
@@ -3307,7 +3307,7 @@ class _HomePageManagerState extends State<HomePageManager> {
           canCopy: () => mounted && User.instance?.canEdit == true &&
               Customer.instance?.customerId == customerId &&
               _effectiveLabelSize?.labelSizeId == target.labelSizeId &&
-              !_commonLabelSheetDirty && !_itemDraftCommandBusy &&
+              !_itemDraftCommandBusy &&
               !_labelColumnEditCommandBusy &&
               _itemDraftController?.isDirty != true,
           onCopy: (source) => CommonLabelImportDao.copy(
