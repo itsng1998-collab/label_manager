@@ -7,8 +7,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_zxing/flutter_zxing.dart' as zxing;
 import 'package:fortune_sheet/fortune_sheet.dart' hide Rect;
 import 'package:image/image.dart' as image;
+import 'package:label_manager/core/barcode.dart';
+import 'package:label_manager/features/label_column/domain/label_column_edit.dart';
+import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_sheet/application/label_sheet_barcode_renderer.dart';
 import 'package:label_manager/features/label_sheet/application/label_sheet_save_codec.dart';
+import 'package:label_manager/features/label_sheet/presentation/common_label_manage.dart';
 import 'package:label_manager/home_page_manager.dart';
 import 'package:label_manager/printing/label_sheet_print_job.dart';
 import 'package:zxing_lib/common.dart' as gs1;
@@ -691,6 +695,69 @@ void main() {
     expect(requests.last.humanReadableFontFamily, isNull);
     expect(tester.takeException(), isNull);
   });
+
+  for (final showText in [false, true]) {
+    testWidgets('linked 2D insertion uses the column text setting ($showText)', (
+      tester,
+    ) async {
+      final column = LabelColumnDraft.fromCandidate(
+        draftKey: '2d',
+        labelSizeId: 10,
+        order: 1,
+        columnType: const TColumnType(
+          code: TColumnType.TYPE_QR_CODE,
+          name: '2D 바코드',
+          order: 9,
+        ),
+        keyword: '2DBARCODE',
+        columnName: '2D 바코드',
+      ).column.copyWith(
+        barcodeType: BarcodeType.QrCode,
+        showQRCodeText: showText,
+        showBarcodeNum: !showText,
+      );
+      final requests = <FortuneBarcodeRequest>[];
+      final controller = await _pumpCanvas(
+        tester,
+        requests,
+        millimeters: false,
+        formats: labelSheetBarcodeFormats,
+        connectionOptions: commonLabelBarcodeObjectOptionsFromColumns([column]),
+      );
+      await _openDialog(tester);
+      await _tapDialog(tester, fortuneBarcodeObjectIdInputRect);
+      await _tapDialog(tester, (rect) {
+        final menu = fortuneBarcodeObjectIdMenuRect(rect, 2);
+        return Rect.fromLTWH(
+          menu.left, menu.top + fortuneContextMenuRowHeight,
+          menu.width, fortuneContextMenuRowHeight,
+        );
+      });
+      expect(_painter(tester).barcodeShowHumanReadableText, showText);
+      await _enter(tester, 'width', '120');
+      await _enter(tester, 'height', '120');
+      await _confirm(tester);
+
+      final barcode = controller.getSheet(id: 'label')!.images.single;
+      expect(barcode.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
+      expect(barcode.extraFields['barcodeShowText'], showText);
+      expect(requests.single.formatId, 'qrCode');
+      expect(requests.single.showHumanReadableText, showText);
+      if (const bool.fromEnvironment('BARCODE_HEIGHT_NATIVE')) {
+        final png = image.decodePng(base64Decode(barcode.src.split(',').last))!;
+        final bodyHeight =
+            (barcode.extraFields[fortuneBarcodeBodyHeightExtraKey] as num).round();
+        final captionInk = png.any(
+          (pixel) => pixel.y >= bodyHeight && pixel.a > 0 && pixel.r < 128,
+        );
+        expect(captionInk, showText);
+        final padded = image.Image(width: png.width + 40, height: png.height + 40)
+          ..clear(image.ColorRgb8(255, 255, 255));
+        image.compositeImage(padded, png, dstX: 20, dstY: 20);
+        expect(_decodeNativeBarcode(padded, zxing.Format.qrCode).text, 'ITEM');
+      }
+    });
+  }
 
   testWidgets('GS1 insertion filters formats and cannot toggle hidden format preservation', (tester) async {
     final requests = <FortuneBarcodeRequest>[];
