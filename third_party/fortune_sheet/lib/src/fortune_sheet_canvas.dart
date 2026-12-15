@@ -25777,8 +25777,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
       setState(() => _barcodeErrorText = '연결 항목에서 지원하는 바코드 형식을 선택하세요.');
       return;
     }
-    final showHumanReadableText =
-        linkedOption?.showHumanReadableText ?? _barcodeShowHumanReadableText;
+    final showHumanReadableText = _barcodeShowHumanReadableText;
     final existingBarcodeFields =
         _imageById(_barcodeEditingImageId ?? '')?.extraFields ?? const {};
     final captionAlignment = linkedOption?.captionAlignment ??
@@ -41227,16 +41226,14 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
         fortuneBarcodeTrailingQuietZoneInputRect(rect).contains(local)) {
       return 'trailing-quiet-zone';
     }
-    if (!_barcodeIsTwoDimensional &&
-        fortuneBarcodeShowTextCheckboxRect(rect).contains(local)) {
+    if (fortuneBarcodeShowTextCheckboxRect(rect).contains(local) ||
+        fortuneBarcodeShowTextLabelRect(rect).contains(local)) {
       return 'show-text';
     }
-    if (!_barcodeIsTwoDimensional &&
-        fortuneBarcodeTextFontComboRect(rect).contains(local)) {
+    if (fortuneBarcodeTextFontComboRect(rect).contains(local)) {
       return 'text-font';
     }
-    if (!_barcodeIsTwoDimensional &&
-        fortuneBarcodeTextFontSizeComboRect(rect).contains(local)) {
+    if (fortuneBarcodeTextFontSizeComboRect(rect).contains(local)) {
       return 'text-font-size';
     }
     if (fortuneBarcodeLinkButtonRect(rect).contains(local)) {
@@ -41496,9 +41493,6 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
       return;
     }
     if (command == 'show-text') {
-      if (_barcodeUsesLinkedObject) {
-        return;
-      }
       setState(() {
         _barcodeShowHumanReadableText = !_barcodeShowHumanReadableText;
       });

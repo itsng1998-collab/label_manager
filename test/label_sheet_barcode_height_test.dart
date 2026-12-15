@@ -761,6 +761,96 @@ void main() {
     });
   }
 
+  for (final is2D in [false, true]) {
+    testWidgets('linked ${is2D ? '2D' : '1D'} insertion saves the chosen caption settings', (tester) async {
+      final column = LabelColumnDraft.fromCandidate(
+        draftKey: 'linked', labelSizeId: 10, order: 1,
+        columnType: TColumnType(
+          code: is2D ? TColumnType.TYPE_QR_CODE : TColumnType.TYPE_BARCODE,
+          name: '바코드', order: 1,
+        ),
+        keyword: 'LINKED', columnName: '연결 항목',
+      ).column.copyWith(
+        barcodeType: is2D ? BarcodeType.QrCode : BarcodeType.Code128,
+        showQRCodeText: false,
+        showBarcodeNum: true,
+      );
+      final requests = <FortuneBarcodeRequest>[];
+      final controller = await _pumpCanvas(
+        tester, requests, millimeters: false, formats: labelSheetBarcodeFormats,
+        fontFamilies: ['Arial', 'Courier New'],
+        connectionOptions: commonLabelBarcodeObjectOptionsFromColumns([column]),
+      );
+      await _openDialog(tester);
+      await _tapDialog(tester, fortuneBarcodeObjectIdInputRect);
+      await _tapDialog(tester, (rect) {
+        final menu = fortuneBarcodeObjectIdMenuRect(rect, 2);
+        return Rect.fromLTWH(
+          menu.left, menu.top + fortuneContextMenuRowHeight,
+          menu.width, fortuneContextMenuRowHeight,
+        );
+      });
+
+      expect(_painter(tester).barcodeShowHumanReadableText, !is2D);
+      await _tapDialog(tester, fortuneBarcodeShowTextCheckboxRect);
+      expect(_painter(tester).barcodeShowHumanReadableText, is2D);
+      if (is2D) {
+        await _tapDialog(tester, fortuneBarcodeTextFontComboRect);
+        final fonts = _painter(tester);
+        expect(fonts.barcodeTextFontMenuOpen, isTrue);
+        final fontIndex = fonts.barcodeTextFontFamilyOptions.indexOf('Courier New');
+        expect(fontIndex, isNonNegative);
+        await _tapDialog(tester, (rect) {
+          final menu = fortuneBarcodeTextFontMenuRect(
+            rect, fonts.barcodeTextFontFamilyOptions.length,
+            labels: fonts.barcodeTextFontFamilyOptions,
+          );
+          return Rect.fromLTWH(
+            menu.left,
+            menu.top + fontIndex * fortuneContextMenuRowHeight -
+                fonts.barcodeTextFontMenuScrollOffset,
+            menu.width, fortuneContextMenuRowHeight,
+          );
+        });
+        await _tapDialog(tester, fortuneBarcodeTextFontSizeComboRect);
+        final sizes = _painter(tester);
+        expect(sizes.barcodeTextFontSizeMenuOpen, isTrue);
+        final sizeIndex = sizes.barcodeTextFontSizeOptions.indexOf('16');
+        expect(sizeIndex, isNonNegative);
+        await _tapDialog(tester, (rect) {
+          final menu = fortuneBarcodeTextFontSizeMenuRect(rect, sizes.barcodeTextFontSizeOptions.length);
+          return Rect.fromLTWH(
+            menu.left,
+            menu.top + sizeIndex * fortuneContextMenuRowHeight -
+                sizes.barcodeTextFontSizeMenuScrollOffset,
+            menu.width, fortuneContextMenuRowHeight,
+          );
+        });
+      }
+      await _enter(tester, 'width', '120');
+      await _enter(tester, 'height', '120');
+      await _confirm(tester);
+
+      final request = requests.single;
+      expect(request.showHumanReadableText, is2D);
+      expect(request.formatId, is2D ? 'qrCode' : 'code128');
+      final barcode = controller.getSheet(id: 'label')!.images.single;
+      final workbook = labelSheetDecodeWorkbookSave(
+        labelSheetBuildSavePayload(_painter(tester).workbook).encodedWorkbook,
+      );
+      final restored = workbook.activeSheet.images.single;
+      expect(restored.id, barcode.id);
+      expect(restored.extraFields[fortuneBarcodeObjectIdExtraKey], '#LINKED');
+      expect(restored.extraFields['barcodeShowText'], is2D);
+      if (is2D) {
+        expect(request.humanReadableFontFamily, 'Courier New');
+        expect(request.humanReadableFontSize, 16);
+        expect(restored.extraFields['barcodeHumanReadableFontFamily'], 'Courier New');
+        expect(restored.extraFields['barcodeHumanReadableFontSize'], 16);
+      }
+    });
+  }
+
   testWidgets('QR caption properties survive movement, resize, and workbook reload', (tester) async {
     final requests = <FortuneBarcodeRequest>[];
     final controller = await _pumpCanvas(tester, requests,

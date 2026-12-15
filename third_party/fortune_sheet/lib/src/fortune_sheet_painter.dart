@@ -70265,37 +70265,48 @@ class FortuneSheetPainter extends CustomPainter {
     );
     final textFontCombo = fortuneBarcodeTextFontComboRect(rect);
     final textFontSizeCombo = fortuneBarcodeTextFontSizeComboRect(rect);
-    final leadingInput = fortuneBarcodeLeadingQuietZoneInputRect(rect);
-    final trailingInput = fortuneBarcodeTrailingQuietZoneInputRect(rect);
+    drawLabel('표시 텍스트', textFontCombo.top + 4);
+    _drawInputShell(canvas, textFontCombo);
+    _drawText(
+      canvas,
+      barcodeTextFontFamilyLabel,
+      textFontCombo.deflate(8),
+      fontSize: 12,
+      color: const Color(0xff222222),
+    );
+    _drawComboArrow(
+      canvas,
+      textFontCombo.right - 18,
+      textFontCombo.center.dy,
+    );
+    _drawInputShell(canvas, textFontSizeCombo);
+    _drawText(
+      canvas,
+      barcodeTextFontSizeLabel,
+      textFontSizeCombo.deflate(8),
+      fontSize: 12,
+      color: const Color(0xff222222),
+    );
+    _drawComboArrow(
+      canvas,
+      textFontSizeCombo.right - 18,
+      textFontSizeCombo.center.dy,
+    );
+    _drawCheckbox(
+      canvas,
+      fortuneBarcodeShowTextCheckboxRect(rect),
+      barcodeShowHumanReadableText,
+    );
+    _drawText(
+      canvas,
+      '사람이 읽을 수 있는 텍스트 표시',
+      fortuneBarcodeShowTextLabelRect(rect),
+      fontSize: 12,
+      color: const Color(0xff333333),
+    );
     if (!barcodeTwoDimensional) {
-      drawLabel('표시 텍스트', textFontCombo.top + 4);
-      _drawInputShell(canvas, textFontCombo);
-      _drawText(
-        canvas,
-        barcodeTextFontFamilyLabel,
-        textFontCombo.deflate(8),
-        fontSize: 12,
-        color: const Color(0xff222222),
-      );
-      _drawComboArrow(
-        canvas,
-        textFontCombo.right - 18,
-        textFontCombo.center.dy,
-      );
-      _drawInputShell(canvas, textFontSizeCombo);
-      _drawText(
-        canvas,
-        barcodeTextFontSizeLabel,
-        textFontSizeCombo.deflate(8),
-        fontSize: 12,
-        color: const Color(0xff222222),
-      );
-      _drawComboArrow(
-        canvas,
-        textFontSizeCombo.right - 18,
-        textFontSizeCombo.center.dy,
-      );
-      final checkbox = fortuneBarcodeShowTextCheckboxRect(rect);
+      final leadingInput = fortuneBarcodeLeadingQuietZoneInputRect(rect);
+      final trailingInput = fortuneBarcodeTrailingQuietZoneInputRect(rect);
       _drawText(
         canvas,
         '앞',
@@ -70304,14 +70315,6 @@ class FortuneSheetPainter extends CustomPainter {
         color: const Color(0xff333333),
       );
       _drawInputShell(canvas, leadingInput);
-      _drawCheckbox(canvas, checkbox, barcodeShowHumanReadableText);
-      _drawText(
-        canvas,
-        '사람이 읽을 수 있는 텍스트 표시',
-        fortuneBarcodeShowTextLabelRect(rect),
-        fontSize: 12,
-        color: const Color(0xff333333),
-      );
       _drawText(
         canvas,
         '뒤',
