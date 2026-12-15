@@ -1,5 +1,9 @@
 # SESSION HANDOFF
 
+## 완료: 루트 Flutter 의존성 갱신 스크립트 (2.6.2)
+- 루트 전용 [Update-FlutterDependencies.ps1](Update-FlutterDependencies.ps1)에서 outdated → upgrade → clean → get 순서를 실행하고 실패 시 중단. `third_party`는 별도 순회하지 않음.
+- PowerShell 5.1·7에서 두 실행 파일 후보 처리, 실행 순서, 실패 시 중단, 호출 위치 복원을 격리 검증. 실제 의존성 갱신·빌드 정리는 실행하지 않음. 2.6.1→2.6.2 PATCH(개발용 스크립트 추가). 기존 [app.dart](lib/core/app.dart) 변경과 `flutter.ps1` 삭제는 제외.
+
 ## 완료: 항목편집 표시 설정 창 스타일 통일 (2.6.1)
 - 하단 텍스트 설정과 같은 공용 창 프레임, 목록 선택 표시, 하단 버튼 배치를 적용. 닫기·취소·Esc와 저장 중 닫기 차단을 확인. 권한·표시 정책·DB 저장은 변경하지 않음.
 - 두 설정 화면 관련 테스트 5개 통과, 정적 분석 오류·경고 없음. 2.6.0→2.6.1 PATCH(UI 스타일 수정). 기존 [app.dart](lib/core/app.dart) 사용자 변경은 제외.

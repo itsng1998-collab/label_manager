@@ -262,6 +262,10 @@ Flutter 기반 레이블 관리 도구입니다. Windows 환경에서 실행되�
 - Visual Studio/Windows SDK 설치에는 관리자 권한이 필요합니다. 일반 권한에서는 자동 승격하지 않고 안내와 함께 중단하므로 사용자가 관리자 PowerShell을 열어 `powershell -NoProfile -ExecutionPolicy Bypass -File tools/prepare_build.ps1 -Target WindowsTools`를 실행한 뒤 기존 작업을 재실행합니다. 이미 필요한 도구가 있으면 설치하지 않습니다.
 - winget이 없고 Git/Visual Studio가 필요한 경우 Microsoft App Installer 또는 해당 도구를 먼저 설치해야 합니다. Flutter/JDK/Android 도구/Inno 다운로드에는 winget이 필요하지 않습니다.
 
+## Flutter 의존성 갱신
+
+Flutter가 `PATH`에 등록된 PowerShell에서 루트의 [Update-FlutterDependencies.ps1](./Update-FlutterDependencies.ps1)을 실행합니다. `flutter pub outdated` → `flutter pub upgrade` → `flutter clean` → `flutter pub get` 순서로 실행하며, 실패한 단계에서 멈춥니다. `flutter pub upgrade`는 현재 버전 제약 안에서 `pubspec.lock`을 갱신하고, `flutter clean`은 생성된 빌드 파일을 정리합니다. `third_party`는 앱의 로컬 의존성으로 함께 해석하지만 각 패키지에서 별도로 명령을 실행하지 않습니다.
+
 ## VS Code 공통 환경 준비
 - 공통 구현은 `tools/build_environment.ps1`, 실행 진입점은 `tools/prepare_build.ps1`입니다. F5의 `preLaunchTask`, Windows/Android 빌드, Inno 패키징, 네이티브 FreeType/RTF XLSX 빌드 및 `flutter.ps1 build/run`이 같은 준비 계층을 호출합니다. 실패하면 빌드로 넘어가지 않습니다.
 - `Windows`는 VC++/CMake/Windows SDK/NuGet/필수 FreeType과 pub 패키지, `Android`는 JDK17+/Google SDK command-line tools/platform-tools/build-tools/CMake 및 현재 Flutter에 맞는 SDK platform/NDK와 pub 패키지, `Installer`는 Inno Setup만 준비합니다. 선택 기능인 네이티브 RTF XLSX는 `Native: RTF XLSX` 작업으로 따로 빌드합니다.
