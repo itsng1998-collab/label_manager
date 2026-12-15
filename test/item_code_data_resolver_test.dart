@@ -155,7 +155,7 @@ void main() {
     },
   );
 
-  test('barcode custom caption uses current item values without changing scan data', () {
+  test('barcode custom text supplies scan data and caption from the current item', () {
     final barcode = _column(
       id: 1, keyword: 'BARCODE', name: '바코드',
       type: TColumnType.TYPE_BARCODE,
@@ -172,44 +172,93 @@ void main() {
       columnValue: (id) => values[id] ?? '',
     );
     final first = resolver.resolveObject('#BARCODE')!;
-    expect(first.data, '12345679123');
+    expect(first.data, '2345/0010/TEST1');
     expect(first.displayText, '2345/0010/TEST1');
     final metadata = itemCodeBarcodeMetadata(
       {'rotation': 90, 'barcodeDisplayText': 'stale'},
       first, preserveTemplateBarcodeFormat: true,
     );
-    expect(metadata['barcodeText'], '12345679123');
+    expect(metadata['barcodeText'], '2345/0010/TEST1');
     expect(metadata['barcodeDisplayText'], '2345/0010/TEST1');
     expect(metadata['rotation'], 90);
     values = {1: '12345679123', 2: '', 3: '#TEXT1'};
-    expect(resolver.resolve(barcode).displayText, '/#TEXT1/TEST1');
+    expect(resolver.resolve(barcode).data, '/#TEXT1/TEST1');
   });
 
-  for (final caption in ['', '#TEST']) {
-    test('empty barcode scan source is explained without using caption "$caption"', () {
+  for (final raw in ['', '123']) {
+    test('barcode scans the custom keyword value when raw BARCODE is "$raw"', () {
       final barcode = _column(
         id: 1, keyword: 'BARCODE', name: '바코드',
-        type: TColumnType.TYPE_BARCODE, caption: caption,
+        type: TColumnType.TYPE_BARCODE, caption: '#TEST',
       );
       final result = ItemCodeDataResolver(
         itemName: '', columns: [
           barcode, _column(id: 2, keyword: 'TEST', name: '기본'),
         ],
-        columnValue: (id) => id == 1 ? '' : '1238',
+        columnValue: (id) => id == 1 ? raw : '1238',
       ).resolve(barcode);
 
-      expect(result.data, isEmpty);
-      expect(result.displayText, caption.isEmpty ? '' : '1238');
-      expect(result.barcodeFormatId, 'code128');
-      expect(result.error, contains('스캔 원본값이 비어 있습니다'));
-      expect(result.error, contains('바코드 값을 입력'));
-      if (caption.isNotEmpty) {
-        expect(result.error, contains('하단 글자만 변경'));
-      }
+      expect(result.data, '1238');
+      expect(result.displayText, '1238');
+      expect(result.error, isNull);
     });
   }
 
-  test('barcode caption supports literals and token boundaries', () {
+  test('empty or invalid custom barcode data does not fall back to raw data', () {
+    final barcode = _column(
+      id: 1, keyword: 'BARCODE', name: '바코드',
+      type: TColumnType.TYPE_BARCODE, barcodeType: BarcodeType.CodeEAN8,
+      caption: '#TEST',
+    );
+    for (final (value, error) in [
+      ('', '사용자 정의 text의 결과가 비어 있습니다'),
+      (' ', '사용자 정의 text의 결과가 비어 있습니다'),
+      ('ABC', 'ean8 형식으로 표시할 수 없습니다'),
+    ]) {
+      final result = ItemCodeDataResolver(
+        itemName: '', columns: [
+          barcode, _column(id: 2, keyword: 'TEST', name: '기본'),
+        ],
+        columnValue: (id) => id == 1 ? '1234567' : value,
+      ).resolve(barcode);
+      expect(result.data, value);
+      expect(result.error, contains(error));
+    }
+  });
+
+  test('barcode without custom text still reports missing raw data', () {
+    final barcode = _column(
+      id: 1, keyword: 'BARCODE', name: '바코드', type: TColumnType.TYPE_BARCODE,
+    );
+    final result = ItemCodeDataResolver(
+      itemName: '', columns: [barcode], columnValue: (_) => '',
+    ).resolve(barcode);
+    expect(result.error, contains('스캔 원본값이 비어 있습니다'));
+  });
+
+  test('custom barcode supports checksum normalization without changing legacy links', () {
+    for (final (template, expected) in [
+      ('', '76543210'),
+      ('#TEST', '12345670'),
+    ]) {
+      final barcode = _column(
+        id: 1, keyword: 'BARCODE', name: '바코드',
+        type: TColumnType.TYPE_BARCODE, barcodeType: BarcodeType.CodeEAN8,
+        createType: QRCodeCreateType.BARCODE_TEXT_LINK,
+        data: '7654321', caption: template,
+      );
+      final result = ItemCodeDataResolver(
+        itemName: '', columns: [
+          barcode, _column(id: 2, keyword: 'TEST', name: '기본'),
+        ],
+        columnValue: (id) => id == 1 ? '' : '1234567',
+      ).resolve(barcode);
+      expect(result.error, isNull);
+      expect(result.data, expected);
+    }
+  });
+
+  test('barcode template supports literals and token boundaries', () {
     final barcode = _column(
       id: 1, keyword: 'BARCODE', name: '바코드',
       type: TColumnType.TYPE_BARCODE,
@@ -221,7 +270,7 @@ void main() {
       ],
       columnValue: (id) => id == 1 ? '1234' : '0012',
     ).resolve(barcode);
-    expect(result.data, '1234');
+    expect(result.data, 'LOT 0012 #TEXT100');
     expect(result.displayText, 'LOT 0012 #TEXT100');
   });
   test('removing custom caption clears stale output override', () {
@@ -676,5 +725,5 @@ ItemCodeColumnSpec _column({
   useGs1Code: useGs1,
   containColumnIds: containIds,
   showGs1Code: showGs1,
-  barcodeCaption: caption,
+  barcodeTextTemplate: caption,
 );

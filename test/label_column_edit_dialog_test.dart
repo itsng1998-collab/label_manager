@@ -731,7 +731,7 @@ void main() {
     expect(tester.widget<EditableText>(editor).controller.text, '바코드');
   });
 
-  testWidgets('barcode caption picker previews selected item values and saves caption only', (tester) async {
+  testWidgets('barcode template picker previews scan data even without raw BARCODE', (tester) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     final requests = <FortuneBarcodeRequest>[];
@@ -743,7 +743,7 @@ void main() {
       ],
       barcodePreviewItems: [
         (name: '품목A', values: {1: '12345679123', 2: '2345'}),
-        (name: '품목B', values: {1: '77778888', 2: '0012'}),
+        (name: '품목B', values: {2: '0012'}),
       ],
       barcodePreviewRenderer: (request) async {
         requests.add(request);
@@ -768,7 +768,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('품목A').last);
     await tester.pumpAndSettle();
-    expect(requests.last.text, '12345679123');
+    expect(requests.last.text, '2345');
     expect(requests.last.humanReadableText, '2345');
     expect(find.text('하단 text: 2345'), findsOneWidget);
     expect(find.byKey(const Key('label-column-barcode-preview-image')), findsOneWidget);
@@ -776,10 +776,11 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('품목B').last);
     await tester.pumpAndSettle();
-    expect(requests.last.text, '77778888');
+    expect(requests.last.text, '0012');
     expect(requests.last.humanReadableText, '0012');
     await tester.enterText(input, 'LOT #TEXT1');
     await tester.pumpAndSettle();
+    expect(requests.last.text, 'LOT 0012');
     expect(requests.last.humanReadableText, 'LOT 0012');
     await tester.tap(find.byKey(const Key('label-column-text-template-apply')));
     await tester.pumpAndSettle();

@@ -1429,7 +1429,7 @@ class _BasicTextTemplateField extends StatefulWidget {
     this.maxLength = 200,
     this.fieldKey = const Key('label-column-user-define-text'),
     this.editKey = const Key('label-column-text-keywords'),
-    this.previewGuide = '사용자 정의 text는 하단 글자만 바꾸며 스캔값은 유지합니다.',
+    this.previewGuide = '사용자 정의 text의 키워드 조합을 스캔값과 하단 글자에 사용합니다.',
   });
 
   final String value;
@@ -1521,13 +1521,13 @@ class _BasicTextTemplateEditor extends StatefulWidget {
     required this.initialValue,
     required this.keywords,
     required this.close,
+    required this.previewGuide,
     this.resolveBarcode,
     this.previewItems = const [],
     this.previewRenderer = labelSheetBarcodeRenderer,
     this.label = '사용자 정의 text',
     this.maxLength = 200,
     this.keywordGuide = '연한 보라색: 참조 키워드 · 품목 원래 값을 치환하며 수식은 계산하지 않습니다.',
-    this.previewGuide = '사용자 정의 text는 하단 글자만 바꾸며 스캔값은 유지합니다.',
   });
 
   final String initialValue;
@@ -1751,7 +1751,7 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
         isGs1: result.column.typeCode == TColumnType.TYPE_GS1_BARCODE,
         humanReadableText:
             result.column.typeCode == TColumnType.TYPE_BARCODE &&
-                result.column.barcodeCaption.isEmpty ? null : result.displayText,
+                !result.column.hasBarcodeTextTemplate ? null : result.displayText,
       ));
       if (image == null) {
         RegressionDebugLog.event('barcodeCustomText', 'previewRenderFailed');
@@ -1812,7 +1812,7 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
       if (_result != null) ...[
         Text('스캔값: ${_result!.data}',
           key: const Key('label-column-barcode-preview-data')),
-        Text('하단 text: ${_result!.column.typeCode == TColumnType.TYPE_BARCODE && _result!.column.barcodeCaption.isEmpty ? _result!.data : _result!.displayText}',
+        Text('하단 text: ${_result!.column.typeCode == TColumnType.TYPE_BARCODE && !_result!.column.hasBarcodeTextTemplate ? _result!.data : _result!.displayText}',
           key: const Key('label-column-barcode-preview-caption')),
         if (_result!.warning != null) Text(_result!.warning!),
       ],

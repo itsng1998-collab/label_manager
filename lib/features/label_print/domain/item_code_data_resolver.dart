@@ -24,7 +24,7 @@ class ItemCodeColumnSpec {
     this.useGs1Code = false,
     this.containColumnIds = const [],
     this.showGs1Code = false,
-    this.barcodeCaption = '',
+    this.barcodeTextTemplate = '',
   });
 
   factory ItemCodeColumnSpec.fromColumn(TColumn column) => ItemCodeColumnSpec(
@@ -46,7 +46,7 @@ class ItemCodeColumnSpec {
         column.useGS1Code,
     containColumnIds: _parseColumnIds(column.containColumns),
     showGs1Code: column.showGS1Code,
-    barcodeCaption: column.userDefineBarcodeText,
+    barcodeTextTemplate: column.userDefineBarcodeText,
   );
 
   final int columnId;
@@ -65,7 +65,10 @@ class ItemCodeColumnSpec {
   final bool useGs1Code;
   final List<int> containColumnIds;
   final bool showGs1Code;
-  final String barcodeCaption;
+  final String barcodeTextTemplate;
+
+  bool get hasBarcodeTextTemplate =>
+      typeCode == TColumnType.TYPE_BARCODE && barcodeTextTemplate.isNotEmpty;
 }
 
 @immutable
@@ -202,7 +205,11 @@ class ItemCodeDataResolver {
     final requestedFormat = templateFormatId?.isNotEmpty == true
         ? templateFormatId!
         : _formatId(column);
-    final normalized = _normalize(requestedFormat, payload.data);
+    final emptyBarcodeTemplate =
+        column.hasBarcodeTextTemplate && payload.data.trim().isEmpty;
+    final normalized = emptyBarcodeTemplate
+        ? null
+        : _normalize(requestedFormat, payload.data);
     if (normalized != null) {
       return _result(
         column,
@@ -212,14 +219,19 @@ class ItemCodeDataResolver {
         warning: sourceWarning,
       );
     }
-    final error = column.typeCode == TColumnType.TYPE_BARCODE &&
-            column.createType == QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT &&
-            payload.data.isEmpty
-        ? '${column.columnName}의 스캔 원본값이 비어 있습니다. '
-            '품목의 바코드 값을 입력하세요.'
-            '${column.barcodeCaption.isEmpty ? '' : ' 사용자 정의 text는 하단 글자만 변경하며 스캔값을 대신하지 않습니다.'}'
-        : sourceError ??
-            '${column.columnName} 데이터를 $requestedFormat 형식으로 표시할 수 없습니다.';
+    final String error;
+    if (emptyBarcodeTemplate) {
+      error = '${column.columnName}: 사용자 정의 text의 결과가 비어 있습니다. '
+          '참조한 품목 값을 확인하세요.';
+    } else if (column.typeCode == TColumnType.TYPE_BARCODE &&
+        column.createType == QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT &&
+        payload.data.isEmpty) {
+      error = '${column.columnName}의 스캔 원본값이 비어 있습니다. '
+          '품목의 바코드 값을 입력하세요.';
+    } else {
+      error = sourceError ??
+          '${column.columnName} 데이터를 $requestedFormat 형식으로 표시할 수 없습니다.';
+    }
     return _result(
       column,
       data: payload.data,
@@ -359,8 +371,12 @@ class ItemCodeDataResolver {
   }
 
   ({String data, String text}) _payload(ItemCodeColumnSpec column) {
+    if (column.hasBarcodeTextTemplate) {
+      final text = _replaceTokens(column.barcodeTextTemplate);
+      return (data: text, text: text);
+    }
     final raw = columnValue(column.columnId);
-    final payload = switch (column.createType) {
+    return switch (column.createType) {
       QRCodeCreateType.QRCODE_TYPE_USER_DEFINE => (
         data: _replaceTokens(column.userDefineData),
         text: _replaceTokens(column.userDefineText),
@@ -375,10 +391,6 @@ class ItemCodeDataResolver {
       ),
       QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT => (data: raw, text: raw),
     };
-    return column.typeCode == TColumnType.TYPE_BARCODE &&
-            column.barcodeCaption.isNotEmpty
-        ? (data: payload.data, text: _replaceTokens(column.barcodeCaption))
-        : payload;
   }
 
   String _replaceTokens(String template) {
@@ -447,8 +459,7 @@ Map<String, Object?> itemCodeBarcodeMetadata(
     ..['barcodeGs1'] = result.column.typeCode == TColumnType.TYPE_GS1_BARCODE
     ..['barcodeText'] = result.data;
   if (result.column.typeCode == TColumnType.TYPE_GS1_BARCODE ||
-      (result.column.typeCode == TColumnType.TYPE_BARCODE &&
-          result.column.barcodeCaption.isNotEmpty)) {
+      result.column.hasBarcodeTextTemplate) {
     next['barcodeDisplayText'] = result.displayText;
   } else {
     next.remove('barcodeDisplayText');

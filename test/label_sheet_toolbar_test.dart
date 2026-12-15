@@ -58,6 +58,8 @@ import 'package:label_manager/widgets/vertical_pane_splitter.dart';
 import 'package:path/path.dart' as p;
 import 'package:printing/printing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zxing_lib/common.dart' as zxing;
+import 'package:zxing_lib/zxing.dart' as zxing;
 
 String _encodeLabelSheetSaveArchive({
   required Map<String, Object?> manifest,
@@ -753,7 +755,7 @@ void main() {
     expect(labelSheetDecodeWorkbookSave(encoded).activeSheet.images.last.src, original.src);
   });
 
-  test('item output preview resolves saved barcode caption per item and preserves scan value', () async {
+  test('item output preview uses saved barcode template for scan value and caption', () async {
     final previousColumns = TColumn.datas;
     final previousContents = TColumnContent.datas;
     addTearDown(() {
@@ -782,7 +784,7 @@ void main() {
     ]);
     final encoded = labelSheetEncodeWorkbookSave(source);
     final labelSize = _testLabelSizeWithFormData(encoded);
-    for (final value in ['2345', '0012', '']) {
+    for (final value in ['2345', '0012']) {
       TColumnContent.setDatas({
         for (final entry in {7: '12345679123', 8: value}.entries)
           ColumnItemKey(columnId: entry.key, itemId: 10): TColumnContent(
@@ -793,7 +795,7 @@ void main() {
         item: _testItemOfMarket(), labelSize: labelSize, elementText: '',
       ).workbook!;
       final metadata = preview.activeSheet.images.single.extraFields;
-      expect(metadata['barcodeText'], '12345679123');
+      expect(metadata['barcodeText'], value);
       expect(metadata['barcodeDisplayText'], value);
       final restored = labelSheetDecodeWorkbookSave(labelSheetEncodeWorkbookSave(preview));
       expect(restored.activeSheet.images.single.extraFields['barcodeDisplayText'], value);
@@ -802,7 +804,7 @@ void main() {
         request = input;
         return FortuneBarcodeRenderResult(bytes: Uint8List.fromList([1, 2, 3]));
       });
-      expect(request!.text, '12345679123');
+      expect(request!.text, value);
       expect(request!.humanReadableText, value);
       expect(request!.showHumanReadableText, isTrue);
     }
@@ -855,7 +857,8 @@ void main() {
     expect(restored.map((image) => image.extraFields['barcodeText']), ['ITEM', '1234']);
   });
 
-  test('matching barcode captions explain empty scan source and never reuse valid image', () async {
+  test('linked barcode scans custom data without raw BARCODE and blocks empty template results', () async {
+    const native = bool.fromEnvironment('BARCODE_HEIGHT_NATIVE');
     final previousColumns = TColumn.datas;
     final previousContents = TColumnContent.datas;
     addTearDown(() {
@@ -880,10 +883,10 @@ void main() {
           }),
       ]),
     ]));
-    for (final (scan, caption) in [
-      ('123', '1238'), ('', '1238'), ('1234', '11'), ('', '11'), ('123', '1238'),
+    for (final (raw, payload) in [
+      ('123', '1238'), ('', '1238'), ('1234', '11'), ('123', ''), ('', '11'),
     ]) {
-      final values = {7: scan, 8: caption};
+      final values = {7: raw, 8: payload};
       TColumnContent.setDatas({
         for (final entry in values.entries)
           ColumnItemKey(columnId: entry.key, itemId: 10): TColumnContent(
@@ -895,29 +898,45 @@ void main() {
         elementText: '',
       ).workbook!;
       final image = preview.activeSheet.images.single;
-      expect(image.extraFields['barcodeText'], scan);
-      expect(image.extraFields['barcodeDisplayText'], caption);
+      expect(image.extraFields['barcodeText'], payload);
+      expect(image.extraFields['barcodeDisplayText'], payload);
       FortuneBarcodeRequest? request;
       final rendered = await debugRenderItemOutputPreviewBarcodesForTesting(
         preview, renderer: (input) async {
           request = input;
+          if (native) return labelSheetBarcodeRenderer(input);
           return FortuneBarcodeRenderResult(bytes: Uint8List.fromList([1, 2, 3]));
         },
       );
-      if (scan.isEmpty) {
-        expect(image.extraFields['itemCodeError'], contains('스캔 원본값이 비어 있습니다'));
-        expect(image.extraFields['itemCodeError'], contains('하단 글자만 변경'));
+      if (payload.isEmpty) {
+        expect(image.extraFields['itemCodeError'], contains('사용자 정의 text의 결과가 비어 있습니다'));
         expect(debugItemCodePreviewMessagesForTesting(preview).single.error, isTrue);
         expect(request, isNull);
         expect(image.src, isNot('data:image/png;base64,OLD='));
         expect(rendered.activeSheet.images.single.src, image.src);
       } else {
         expect(image.extraFields['itemCodeError'], isNull);
-        expect(request!.text, scan);
-        expect(request!.humanReadableText, caption);
-        expect(rendered.activeSheet.images.single.src, isNot(image.src));
+        expect(request!.text, payload);
+        expect(request!.humanReadableText, payload);
+        final renderedImage = rendered.activeSheet.images.single;
+        expect(renderedImage.src, isNot(image.src));
+        expect(renderedImage.extraFields['itemCodeError'], isNull);
+        if (native) {
+          final png = imglib.decodePng(base64Decode(renderedImage.src.split(',').last))!;
+          final padded = imglib.Image(width: png.width + 40, height: png.height + 40)
+            ..clear(imglib.ColorRgb8(255, 255, 255));
+          imglib.compositeImage(padded, png, dstX: 20, dstY: 20);
+          final decoded = zxing.MultiFormatReader().decode(
+            zxing.BinaryBitmap(zxing.HybridBinarizer(zxing.RGBLuminanceSource.orig(
+              padded.width, padded.height,
+              Uint8List.fromList(padded.map((pixel) => pixel.r.toInt()).toList()),
+            ))),
+            const zxing.DecodeHint(tryHarder: true),
+          );
+          expect(decoded.text, payload);
+        }
       }
-      expect(values, {7: scan, 8: caption});
+      expect(TColumnContent.get(7, 10)?.dataString, raw);
     }
     final restored = labelSheetDecodeWorkbookSave(encoded).activeSheet.images.single;
     expect(restored.extraFields['barcodeText'], 'template');
