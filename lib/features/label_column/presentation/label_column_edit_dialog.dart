@@ -11,6 +11,7 @@ import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_text_template.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
+import 'package:label_manager/features/label_column/domain/natrium_qr.dart';
 import 'package:label_manager/widgets/blocking_modeless_dialog.dart';
 import 'package:label_manager/utils/regression_debug_log.dart';
 import 'package:label_manager/widgets/swipe_action_table.dart';
@@ -1955,6 +1956,231 @@ class _Gs1ContainFieldState extends State<_Gs1ContainField> {
   );
 }
 
+class _NatriumQrEditor extends StatefulWidget {
+  const _NatriumQrEditor({
+    required this.initialValue,
+    required this.keywords,
+    required this.renderer,
+    required this.close,
+  });
+
+  final String initialValue;
+  final List<_TextKeyword> keywords;
+  final FortuneBarcodeRenderer renderer;
+  final ValueChanged<String?> close;
+
+  @override
+  State<_NatriumQrEditor> createState() => _NatriumQrEditorState();
+}
+
+class _NatriumQrEditorState extends State<_NatriumQrEditor> {
+  late final _options = {
+    for (final option in widget.keywords)
+      if (natriumQrKeyword(option.keyword).isNotEmpty)
+        natriumQrKeyword(option.keyword): option,
+  };
+  late final _links = parseNatriumQrLinks(widget.initialValue)
+    ..removeWhere((_, link) => _optionFor(link) == null);
+  final _testValues = <NatriumQrField, String>{};
+  Future<FortuneBarcodeRenderResult?>? _preview;
+  String? _previewUrl;
+  String? _error;
+
+  _TextKeyword? _optionFor(NatriumQrLink? link) {
+    if (link == null) return null;
+    final keyword = natriumQrKeyword(link.keyword);
+    return _options[natriumQrItemNameKeyword(keyword) ? 'ITEMNAME' : keyword];
+  }
+
+  bool get _complete => _links.length == NatriumQrField.values.length;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshPreview();
+  }
+
+  void _refreshPreview() {
+    if (!_complete) return;
+    final url = natriumQrUrl((field) => _testValues[field] ?? '');
+    _previewUrl = url;
+    _preview = Future.sync(() => widget.renderer(FortuneBarcodeRequest(
+      text: url, formatId: 'qrCode', width: 160, height: 160,
+      rotation: 0, barHeight: 160, showHumanReadableText: false,
+    )));
+  }
+
+  Future<void> _select(NatriumQrField field) async {
+    var selected = _optionFor(_links[field]);
+    final result = await showBlockingModelessOverlayDialog<_TextKeyword>(
+      context: context,
+      onEscape: () => null,
+      builder: (context, close) => StatefulBuilder(
+        builder: (context, setPickerState) {
+          final choice = selected;
+          final separators = RegExp(r'[-/]');
+          final unsupported = choice != null &&
+              (choice.name.contains(separators) ||
+                  choice.keyword.contains(separators));
+          return AlertDialog(
+            title: const Text('나트륨 항목 선택'),
+            content: SizedBox(
+              width: 360,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('나트륨 정보: ${field.label}'),
+                  const SizedBox(height: 8),
+                  _DialogDropdown<_TextKeyword>(
+                    key: const Key('label-column-natrium-keyword'),
+                    value: choice,
+                    menuHeight: 280,
+                    label: '선택 항목',
+                    entries: [
+                      for (final option in _options.values)
+                        DropdownMenuEntry(
+                          value: option,
+                          label: '${option.name} (${option.keyword})',
+                        ),
+                    ],
+                    onChanged: (value) => setPickerState(() => selected = value),
+                  ),
+                  if (unsupported)
+                    const Text('이름이나 키워드에 - 또는 /가 있는 항목은 연결할 수 없습니다.'),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => close(null), child: const Text('닫기')),
+              FilledButton(
+                onPressed: choice == null || unsupported ? null : () => close(choice),
+                child: const Text('확인'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!mounted || result == null) return;
+    setState(() {
+      _links[field] = (name: result.name, keyword: result.keyword);
+      _error = null;
+      _refreshPreview();
+    });
+  }
+
+  Widget _row(NatriumQrField field) {
+    final option = _optionFor(_links[field]);
+    return Row(
+      children: [
+        Expanded(
+          flex: 3,
+          child: InkWell(
+            key: ValueKey('label-column-natrium-row-${field.name}'),
+            onDoubleTap: () => _select(field),
+            child: Row(
+              children: [
+                Expanded(child: TextButton(
+                  onPressed: () => _select(field),
+                  child: Text(field.label),
+                )),
+                Expanded(child: Text(option?.name ?? '[비어있음]',
+                  overflow: TextOverflow.ellipsis)),
+                Expanded(child: Text(option?.keyword ?? '[비어있음]',
+                  overflow: TextOverflow.ellipsis)),
+              ],
+            ),
+          ),
+        ),
+        Expanded(child: TextFormField(
+          key: ValueKey('label-column-natrium-test-${field.name}'),
+          enabled: option != null,
+          decoration: const InputDecoration(isDense: true, hintText: '테스트 입력'),
+          onChanged: (value) => _testValues[field] = value,
+          onFieldSubmitted: (_) => setState(_refreshPreview),
+        )),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('나트륨 표시 사항 설정'),
+    scrollable: true,
+    content: SizedBox(
+      width: 720,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text('수정할 행을 더블클릭하거나 나트륨 정보 이름을 눌러 항목을 연결하세요.'),
+          const SizedBox(height: 8),
+          const Row(children: [
+            Expanded(child: Text('나트륨 정보', textAlign: TextAlign.center)),
+            Expanded(child: Text('항목이름')),
+            Expanded(child: Text('키워드')),
+            Expanded(child: Text('테스트 입력')),
+          ]),
+          for (final field in NatriumQrField.values) _row(field),
+          const Divider(),
+          Row(children: [
+            const Expanded(child: Text('QR코드 이미지 미리보기')),
+            OutlinedButton(
+              onPressed: _complete ? () => setState(_refreshPreview) : null,
+              child: const Text('테스트 값으로 미리보기'),
+            ),
+          ]),
+          if (_preview == null)
+            const Text('6개 항목을 모두 연결하면 미리보기가 표시됩니다.')
+          else
+            FutureBuilder<FortuneBarcodeRenderResult?>(
+              future: _preview,
+              builder: (context, snapshot) {
+                if (snapshot.connectionState != ConnectionState.done) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final image = snapshot.data;
+                if (image == null || snapshot.hasError) {
+                  return const Text('나트륨 QR 미리보기를 생성하지 못했습니다.');
+                }
+                return Column(children: [
+                  ColoredBox(
+                    color: Colors.white,
+                    child: Image.memory(image.bytes,
+                      key: const Key('label-column-natrium-preview-image'),
+                      width: 160, height: 160),
+                  ),
+                  SelectableText(_previewUrl!),
+                ]);
+              },
+            ),
+          if (_error != null)
+            Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ],
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => widget.close(null), child: const Text('취소')),
+      FilledButton(
+        key: const Key('label-column-natrium-apply'),
+        onPressed: () {
+          if (!_complete) {
+            setState(() => _error = natriumQrMissingLinksMessage);
+            return;
+          }
+          final serialized = serializeNatriumQrLinks(_links);
+          if (serialized.length > natriumQrMaxSerializedLength) {
+            setState(() => _error = natriumQrLengthMessage);
+            return;
+          }
+          widget.close(serialized);
+        },
+        child: const Text('적용'),
+      ),
+    ],
+  );
+}
+
 class _PropertyFields extends StatelessWidget {
   const _PropertyFields({
     super.key,
@@ -2028,6 +2254,22 @@ class _PropertyFields extends StatelessWidget {
       previewItems: barcodePreviewItems,
       previewRenderer: barcodePreviewRenderer,
     );
+  }
+
+  Future<void> _editNatrium(BuildContext context) async {
+    final value = await showBlockingModelessOverlayDialog<String>(
+      context: context,
+      onEscape: () => null,
+      builder: (context, close) => _NatriumQrEditor(
+        initialValue: column.natriumJoinString,
+        keywords: textKeywords,
+        renderer: barcodePreviewRenderer,
+        close: close,
+      ),
+    );
+    if (context.mounted && value != null) {
+      onChanged(column.copyWith(natriumJoinString: value));
+    }
   }
 
   Widget _field(Widget child, {double height = 40}) => Padding(
@@ -2122,12 +2364,12 @@ class _PropertyFields extends StatelessWidget {
           padding: EdgeInsets.only(bottom: 4),
           child: Divider(height: 1),
         ),
-        ..._typeFields(),
+        ..._typeFields(context),
       ],
     );
   }
 
-  List<Widget> _typeFields() {
+  List<Widget> _typeFields(BuildContext context) {
     switch (column.columnType.code) {
       case TColumnType.TYPE_BARCODE:
         return [
@@ -2199,7 +2441,27 @@ class _PropertyFields extends StatelessWidget {
             _barcodeCaptionField(isQr: true),
           ],
           if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_NATRIUM)
-            _text('나트륨 조합', column.natriumJoinString, (value) => onChanged(column.copyWith(natriumJoinString: value))),
+            _field(
+              InputDecorator(
+                decoration: InputDecoration(
+                  labelText: '나트륨 조합',
+                  border: const OutlineInputBorder(),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                  suffixIcon: IconButton(
+                    key: const Key('label-column-natrium-edit'),
+                    tooltip: '나트륨 정보 설정',
+                    onPressed: enabled ? () => _editNatrium(context) : null,
+                    icon: const Icon(Icons.playlist_add, size: 20),
+                  ),
+                ),
+                child: Text(
+                  '${parseNatriumQrLinks(column.natriumJoinString).length}'
+                  ' / ${NatriumQrField.values.length} 연결',
+                  style: const TextStyle(fontSize: 13),
+                ),
+              ),
+            ),
           if (column.qrCodeCreateType.supportsQrCaption) ...[
             _check('하단 text 표시', column.showQRCodeText, (value) => onChanged(column.copyWith(showQRCodeText: value))),
             _field(

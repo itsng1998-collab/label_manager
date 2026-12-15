@@ -11,6 +11,7 @@ import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/label_column_edit.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
+import 'package:label_manager/features/label_column/domain/natrium_qr.dart';
 import 'package:label_manager/features/label_print/domain/item_code_data_resolver.dart';
 import 'package:label_manager/features/label_sheet/application/label_sheet_barcode_renderer.dart';
 import 'package:label_manager/features/label_sheet/application/label_sheet_save_codec.dart';
@@ -397,6 +398,30 @@ void main() {
         expect(native.text, isGs1 ? '(01)08809357930266(10)LOT%X' : payload);
       }
     }
+  }, skip: !const bool.fromEnvironment('BARCODE_HEIGHT_NATIVE'));
+
+  testWidgets('native sodium preview QR scans the complete comparison URL', (tester) async {
+    final url = natriumQrUrl((field) => switch (field) {
+      NatriumQrField.product => '테스트 면',
+      NatriumQrField.sodium => '259',
+      NatriumQrField.serving => '100 g',
+      NatriumQrField.comparison => '300',
+      NatriumQrField.producer => 'A&B',
+      NatriumQrField.productType => '면류',
+    });
+    final rendered = await tester.runAsync(() => labelSheetBarcodeRenderer(
+      FortuneBarcodeRequest(
+        text: url, formatId: 'qrCode', width: 160, height: 160,
+        rotation: 0, barHeight: 160, showHumanReadableText: false,
+      ),
+    ));
+    final png = image.decodePng(rendered!.bytes)!;
+    final background = image.Image(width: png.width, height: png.height)
+      ..clear(image.ColorRgb8(255, 255, 255));
+    image.compositeImage(background, png);
+    final decoded = _decodeNativeBarcode(background, zxing.Format.qrCode);
+    expect(decoded.isValid, isTrue);
+    expect(decoded.text, url);
   }, skip: !const bool.fromEnvironment('BARCODE_HEIGHT_NATIVE'));
 
   test(

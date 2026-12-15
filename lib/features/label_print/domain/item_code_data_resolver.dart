@@ -4,6 +4,7 @@ import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_column/domain/column_text_template.dart';
+import 'package:label_manager/features/label_column/domain/natrium_qr.dart';
 
 @immutable
 class ItemCodeColumnSpec {
@@ -404,10 +405,8 @@ class ItemCodeDataResolver {
         data: _replaceTokens(column.userDefineData),
         text: _replaceTokens(column.userDefineText),
       ),
-      QRCodeCreateType.QRCODE_TYPE_NATRIUM => (
-        data: _natriumUrl(column.natriumJoinString),
-        text: _natriumUrl(column.natriumJoinString),
-      ),
+      QRCodeCreateType.QRCODE_TYPE_NATRIUM =>
+        _natriumPayload(column.natriumJoinString),
       QRCodeCreateType.BARCODE_TEXT_LINK when !_isQrColumn(column) => (
         data: _replaceTokens(column.userDefineData),
         text: _replaceTokens(column.userDefineData),
@@ -428,44 +427,19 @@ class ItemCodeDataResolver {
     });
   }
 
-  String _natriumUrl(String serialized) {
-    final records = serialized.split('/');
-    if (records.length == 7 && records.last.isEmpty) records.removeLast();
-    if (records.length != 6) return '';
-    final values = <String>[];
-    for (final record in records) {
-      final separator = record.indexOf('-');
-      if (separator <= 0) return '';
-      final keyword = record
-          .substring(separator + 1)
-          .replaceFirst(RegExp(r'-$'), '');
-      values.add(
-        keyword == '품목' || keyword == '#품목'
-            ? itemName
-            : _valueForKeyword(keyword),
-      );
-    }
-    final sodium = int.tryParse(values[1]) ?? 0;
-    final comparison = int.tryParse(values[3]) ?? 0;
-    final rate = comparison == 0
-        ? ''
-        : '${(sodium / comparison * 100).truncate()}';
-    return 'http://www.itsng.co.kr/na3.php'
-        '?i=${_legacyUriValue(values[0])}'
-        '&p=${_legacyUriValue(values[4])}'
-        '&n=$sodium'
-        '&t=${_legacyUriValue(values[2])}'
-        '&nn=$rate'
-        '&it=${Uri.encodeComponent(values[5])}';
+  ({String data, String text}) _natriumPayload(String serialized) {
+    final links = parseNatriumQrLinks(serialized);
+    final url = links.length == NatriumQrField.values.length
+        ? natriumQrUrl((field) => _valueForKeyword(links[field]!.keyword))
+        : '';
+    return (data: url, text: url);
   }
 
   String _valueForKeyword(String keyword) {
-    final normalized = keyword.startsWith('#') ? keyword.substring(1) : keyword;
+    final normalized = natriumQrKeyword(keyword);
+    if (natriumQrItemNameKeyword(normalized)) return itemName;
     for (final column in columns) {
-      final columnKeyword = column.keyword.startsWith('#')
-          ? column.keyword.substring(1)
-          : column.keyword;
-      if (columnKeyword == normalized) {
+      if (natriumQrKeyword(column.keyword) == normalized) {
         return tokenColumnValue?.call(column) ?? columnValue(column.columnId);
       }
     }
@@ -572,9 +546,6 @@ String _formatLabel(String formatId) => switch (formatId) {
   'code93' => 'Code 93',
   _ => 'Code 128',
 };
-
-String _legacyUriValue(String value) =>
-    Uri.encodeComponent(value).replaceAll('%26', '%09');
 
 List<int> _parseColumnIds(String value) => [
   for (final token in value.split('|')) ?int.tryParse(token.trim()),

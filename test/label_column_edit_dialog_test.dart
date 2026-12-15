@@ -1301,6 +1301,16 @@ void main() {
     await tester.pumpAndSettle();
     expectMode(custom: false, sodium: true);
     await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
+    await tester.pumpAndSettle();
+    expect(find.text('초기화되지 않은 나트륨 정보가 있습니다!'), findsOneWidget);
+    expect(saved, isNull);
+    await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, mode);
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.widgetWithText(MenuItemButton, '사용자 정의').last);
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
     await tester.tap(find.byKey(const Key('label-column-main-save')));
     await tester.pump();
     await tester.pump();
@@ -1319,6 +1329,81 @@ void main() {
     expect(updated.qrTextFontName, 'Arial');
     expect(updated.qrTextFontSize, 19);
     expect(updated.showQRCodeText, isTrue);
+  });
+
+  testWidgets('sodium editor links rows and previews without saving test values', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const remaining = '자료-DATA-/자료-DATA-/자료-DATA-/자료-DATA-/자료-DATA-/';
+    final requests = <FortuneBarcodeRequest>[];
+    LabelColumnSaveCommand? saved;
+    await _pumpDialog(
+      tester,
+      columns: [
+        _column(1, 'QRDATA').copyWith(
+          columnType: qrColumnType, barcodeType: BarcodeType.QrCode,
+          qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_NATRIUM,
+          natriumJoinString: '--/$remaining',
+        ),
+        _column(2, 'DATA', order: 2).copyWith(columnName: '자료'),
+      ],
+      onSave: (command) async => saved = command,
+      barcodePreviewRenderer: (request) async {
+        requests.add(request);
+        return FortuneBarcodeRenderResult(bytes: base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1ioAAAAASUVORK5CYII=',
+        ));
+      },
+    );
+    await _tapVisible(tester, find.byKey(const Key('label-column-natrium-edit')));
+    final apply = find.byKey(const Key('label-column-natrium-apply'));
+    await _tapVisible(tester, apply);
+    expect(find.text('초기화되지 않은 나트륨 정보가 있습니다!'), findsOneWidget);
+    expect(requests, isEmpty);
+
+    final row = find.byKey(const Key('label-column-natrium-row-product'));
+    await tester.tap(row);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(find.text('나트륨 항목 선택'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('label-column-natrium-keyword')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, '품명 (ITEMNAME)').hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: row, matching: find.text('ITEMNAME')), findsOneWidget);
+    expect(find.byKey(const Key('label-column-natrium-preview-image')), findsOneWidget);
+
+    Future<void> testValue(String field, String value) =>
+        tester.enterText(find.byKey(Key('label-column-natrium-test-$field')), value);
+    await testValue('product', '테스트 & 제품');
+    await testValue('sodium', '259');
+    await testValue('comparison', '300');
+    await _tapVisible(tester, find.text('테스트 값으로 미리보기'));
+    await tester.pumpAndSettle();
+    final request = requests.last;
+    expect(request.formatId, 'qrCode');
+    expect(request.showHumanReadableText, isFalse);
+    expect(Uri.parse(request.text).queryParameters, {
+      'i': '테스트 \t 제품', 'p': '', 'n': '259', 't': '', 'nn': '86', 'it': '',
+    });
+    await testValue('comparison', '0');
+    await _tapVisible(tester, find.text('테스트 값으로 미리보기'));
+    await tester.pumpAndSettle();
+    expect(Uri.parse(requests.last.text).queryParameters['nn'], '');
+
+    await _tapVisible(tester, apply);
+    await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
+    await _tapVisible(tester, find.byKey(const Key('label-column-main-save')));
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+    await tester.pump();
+    await tester.pump();
+    expect(saved!.updatedColumns.single.column.natriumJoinString,
+      '품명-ITEMNAME-/$remaining');
+    expect(saved!.changedKeysByColumnId[1], {'natrium'});
   });
 
   testWidgets('time barcode uses legacy options and disables for EAN13', (

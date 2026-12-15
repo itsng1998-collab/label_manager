@@ -562,7 +562,7 @@ void main() {
         _column(id: 5, keyword: 'MAKER', name: '제조원'),
         _column(id: 6, keyword: 'TYPE', name: '유형'),
       ];
-      final values = {2: '500', 3: '100 g', 4: '1000', 5: 'A&B', 6: '면류'};
+      final values = {2: '259', 3: '100 g', 4: '300', 5: 'A&B', 6: '면류'};
       final result = ItemCodeDataResolver(
         itemName: '매운 면',
         columns: columns,
@@ -571,7 +571,7 @@ void main() {
 
       expect(result.data, contains('i=%EB%A7%A4%EC%9A%B4%20%EB%A9%B4'));
       expect(result.data, contains('p=A%09B'));
-      expect(result.data, contains('&n=500&t=100%20g&nn=50'));
+      expect(result.data, contains('&n=259&t=100%20g&nn=86'));
       expect(result.showText, isFalse);
       final metadata = itemCodeBarcodeMetadata(
         {'barcodeShowText': true, 'barcodeCaptionAlignment': 'right'},
@@ -581,6 +581,12 @@ void main() {
       expect(metadata['barcodeCaptionAlignment'], 'center');
       expect(metadata['barcodeDisplayText'], isNull);
       expect(result.data, contains('it=%EB%A9%B4%EB%A5%98'));
+      values[4] = '0';
+      final zero = ItemCodeDataResolver(
+        itemName: '매운 면', columns: columns,
+        columnValue: (id) => values[id] ?? '',
+      ).resolveViewerData().single;
+      expect(Uri.parse(zero.data).queryParameters['nn'], '');
     });
 
     test('builds GS1 data in contain-column order with FNC1', () {

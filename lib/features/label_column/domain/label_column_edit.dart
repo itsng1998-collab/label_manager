@@ -2,6 +2,7 @@ import 'package:label_manager/features/label_column/domain/label_column_candidat
 import 'package:label_manager/core/barcode.dart';
 import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
+import 'package:label_manager/features/label_column/domain/natrium_qr.dart';
 
 enum LabelColumnEditMode { normal, reorder, userItemEdit }
 
@@ -499,6 +500,26 @@ class LabelColumnEditSession {
               row.column.keyword.trim().toUpperCase() == normalized,
         )) {
       throw LabelColumnValidationException('중복 키워드입니다: $keyword');
+    }
+    if (draft.column.columnType.code == TColumnType.TYPE_QR_CODE &&
+        draft.column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_NATRIUM) {
+      final links = parseNatriumQrLinks(draft.column.natriumJoinString);
+      final available = {
+        natriumQrKeyword(keyword),
+        for (final row in workingColumns)
+          if (row.key != replacingKey) natriumQrKeyword(row.column.keyword),
+      };
+      if (links.length != NatriumQrField.values.length ||
+          links.values.any((link) {
+            final keyword = natriumQrKeyword(link.keyword);
+            return !natriumQrItemNameKeyword(keyword) &&
+                !available.contains(keyword);
+          })) {
+        throw const LabelColumnValidationException(natriumQrMissingLinksMessage);
+      }
+      if (draft.column.natriumJoinString.length > natriumQrMaxSerializedLength) {
+        throw const LabelColumnValidationException(natriumQrLengthMessage);
+      }
     }
   }
 
