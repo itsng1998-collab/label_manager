@@ -8,8 +8,10 @@ import 'package:flutter_zxing/flutter_zxing.dart' as zxing;
 import 'package:fortune_sheet/fortune_sheet.dart' hide Rect;
 import 'package:image/image.dart' as image;
 import 'package:label_manager/core/barcode.dart';
+import 'package:label_manager/features/label_column/domain/column.dart';
 import 'package:label_manager/features/label_column/domain/label_column_edit.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
+import 'package:label_manager/features/label_print/domain/item_code_data_resolver.dart';
 import 'package:label_manager/features/label_sheet/application/label_sheet_barcode_renderer.dart';
 import 'package:label_manager/features/label_sheet/application/label_sheet_save_codec.dart';
 import 'package:label_manager/features/label_sheet/presentation/common_label_manage.dart';
@@ -758,6 +760,128 @@ void main() {
       }
     });
   }
+
+  testWidgets('QR caption properties survive movement, resize, and workbook reload', (tester) async {
+    final requests = <FortuneBarcodeRequest>[];
+    final controller = await _pumpCanvas(tester, requests,
+      withPanel: true, millimeters: false, format: 'qrCode',
+      initialImages: [
+        FortuneImage(
+          id: 'qr', src: '', left: 30, top: 40, width: 120, height: 120,
+          extraFields: const {
+            'fortuneBarcode': true, 'barcodeText': '1234',
+            'barcodeFormatId': 'qrCode', 'barcodeShowText': true,
+          },
+        ),
+      ],
+    );
+    controller.selectObject(const FortuneSheetObjectKey(FortuneSheetObjectKind.barcode, 'qr'));
+    await tester.pumpAndSettle();
+    final gap = find.byKey(const ValueKey('fortune-object-property-captionGap'));
+    await _revealProperty(tester, gap);
+    await tester.enterText(gap, '8');
+    final position = find.byKey(const ValueKey('fortune-object-property-captionPosition'));
+    await _revealProperty(tester, position);
+    await tester.tap(position);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('QR 위').last);
+    await tester.pumpAndSettle();
+    await _applyProperties(tester, controller);
+    expect(requests.last.captionGap, 8);
+    expect(requests.last.captionAbove, isTrue);
+
+    final x = find.byKey(const ValueKey('fortune-object-property-left'));
+    await _revealProperty(tester, x);
+    await tester.enterText(x, '50');
+    final width = find.byKey(const ValueKey('fortune-object-property-width'));
+    await _revealProperty(tester, width);
+    await tester.enterText(width, '150');
+    await _applyProperties(tester, controller);
+    expect(requests.last.captionGap, 8);
+    expect(requests.last.captionAbove, isTrue);
+    final restored = labelSheetDecodeWorkbookSave(
+      labelSheetBuildSavePayload(_painter(tester).workbook).encodedWorkbook,
+    ).activeSheet.images.single;
+    expect((restored.left, restored.width, restored.height), (50, 150, 150));
+    expect(restored.extraFields['barcodeCaptionGap'], 8);
+    expect(restored.extraFields['barcodeCaptionAbove'], isTrue);
+    final scaled = fortuneImageResizeExtraFieldsForMetadata(
+      restored, width: 300, height: 300, usesMillimeters: false,
+    );
+    expect(scaled['barcodeCaptionGap'], 16);
+    expect(scaled['barcodeCaptionAbove'], isTrue);
+  });
+
+  testWidgets('item preview renders aligned QR caption without changing scan data', (tester) async {
+    await tester.runAsync(() async {
+      final column = LabelColumnDraft.fromCandidate(
+        draftKey: 'qr', labelSizeId: 10, order: 1,
+        columnType: const TColumnType(
+          code: TColumnType.TYPE_QR_CODE, name: 'QR', order: 1,
+        ),
+        keyword: 'QR', columnName: 'QR',
+      ).column.copyWith(
+        barcodeType: BarcodeType.QrCode,
+        qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_USER_DEFINE,
+        userDefineQRData: '1234', userDefineQRText: '#ITEMNAME',
+        qrTextAlignment: QRTextAlignment.ALIGN_RIGHT,
+        showQRCodeText: true,
+      );
+      final spec = ItemCodeColumnSpec.fromColumn(column);
+      final result = ItemCodeDataResolver(
+        itemName: '9876', columns: [spec], columnValue: (_) => '',
+      ).resolveObject('#QR')!;
+      int? zeroGapBodyHeight;
+      for (final (above, gap) in [(false, 0), (true, 0), (true, 12)]) {
+        final extra = itemCodeBarcodeMetadata({
+          'fortuneBarcode': true,
+          'itemCodePreviewResolved': true,
+          'barcodeCaptionGap': gap,
+          'barcodeCaptionAbove': above,
+          'barcodeModuleScale': 1,
+        }, result, preserveTemplateBarcodeFormat: false);
+        final workbook = FortuneWorkbook(sheets: [
+          FortuneSheet(id: 'label', name: 'Label', images: [
+            FortuneImage(id: 'qr', src: '', left: 5, top: 7, width: 160, height: 160,
+              extraFields: extra),
+          ]),
+        ]);
+        FortuneBarcodeRequest? renderedRequest;
+        final preview = await debugRenderItemOutputPreviewBarcodesForTesting(
+          workbook,
+          renderer: (request) {
+            renderedRequest = request;
+            return labelSheetBarcodeRenderer(request);
+          },
+        );
+        final request = renderedRequest!;
+        expect(request.text, '1234');
+        expect(request.humanReadableText, '9876');
+        expect(request.captionAlignment, TextAlign.right);
+        final bodyHeight = labelSheetBarcodeEncodeHeight(request);
+        zeroGapBodyHeight ??= bodyHeight;
+        expect(bodyHeight, zeroGapBodyHeight - gap);
+        final barcode = preview.activeSheet.images.single;
+        final png = image.decodePng(base64Decode(barcode.src.split(',').last))!;
+        final bodyTop = (barcode.extraFields[fortuneBarcodeBodyTopExtraKey] as num).round();
+        final bodyBottom = bodyTop +
+            (barcode.extraFields[fortuneBarcodeBodyHeightExtraKey] as num).round();
+        final caption = png.where((p) => p.a > 0 && p.r < 128 &&
+          (above ? p.y < bodyTop : p.y >= bodyBottom))
+            .map((p) => (x: p.x, y: p.y)).toList();
+        expect(caption, isNotEmpty);
+        expect(caption.every((p) => p.x >= png.width / 2), isTrue);
+        if (above && gap > 0) {
+          final lastCaptionRow = caption.map((p) => p.y).reduce((a, b) => a > b ? a : b);
+          expect(bodyTop - lastCaptionRow - 1, greaterThanOrEqualTo(gap));
+        }
+        final padded = image.Image(width: png.width + 40, height: png.height + 40)
+          ..clear(image.ColorRgb8(255, 255, 255));
+        image.compositeImage(padded, png, dstX: 20, dstY: 20);
+        expect(_decodeNativeBarcode(padded, zxing.Format.qrCode).text, '1234');
+      }
+    });
+  }, skip: !const bool.fromEnvironment('BARCODE_HEIGHT_NATIVE'));
 
   testWidgets('GS1 insertion filters formats and cannot toggle hidden format preservation', (tester) async {
     final requests = <FortuneBarcodeRequest>[];

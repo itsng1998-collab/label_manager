@@ -72,6 +72,7 @@ void main() {
     expect(metadata['itemCodeError'], isNull);
     expect(metadata['barcodeGs1'], isFalse);
     expect(metadata['itemCodeWarning'], result.warning);
+    expect(metadata['barcodeDisplayText'], 'TEST1');
   });
 
   test(
@@ -99,6 +100,7 @@ void main() {
       );
       expect(metadata.containsKey('itemCodeWarning'), isFalse);
       expect(metadata.containsKey('itemCodeError'), isFalse);
+      expect(metadata['barcodeDisplayText'], '');
     },
   );
 

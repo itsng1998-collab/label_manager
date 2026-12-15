@@ -1748,6 +1748,7 @@ class _BarcodeTextPreviewState extends State<_BarcodeTextPreview> {
         formatId: result.barcodeFormatId,
         width: 300, height: 150, rotation: 0, barHeight: 100,
         showHumanReadableText: result.showText,
+        captionAlignment: result.column.qrTextAlignment.textAlign,
         isGs1: result.column.typeCode == TColumnType.TYPE_GS1_BARCODE,
         humanReadableText:
             result.column.typeCode == TColumnType.TYPE_BARCODE &&
@@ -1945,13 +1946,16 @@ class _PropertyFields extends StatelessWidget {
   final TColumn Function(TColumn) normalizeGs1Column;
 
   ItemCodeDataResult _resolveBarcodePreview(
-    String template, LabelColumnBarcodePreviewItem item,
-  ) {
+    String template, LabelColumnBarcodePreviewItem item, {
+    bool qrCaption = false,
+  }) {
     final specs = [
       for (final source in previewColumns) ItemCodeColumnSpec.fromColumn(source),
     ];
     final previewColumn = switch (column.columnType.code) {
-      TColumnType.TYPE_QR_CODE => column.copyWith(userDefineQRData: template),
+      TColumnType.TYPE_QR_CODE => qrCaption
+          ? column.copyWith(userDefineQRText: template)
+          : column.copyWith(userDefineQRData: template),
       TColumnType.TYPE_GS1_BARCODE =>
         normalizeGs1Column(column.copyWith(containColumns: template)),
       _ => column.copyWith(userDefineBarcodeText: template),
@@ -2139,7 +2143,24 @@ class _PropertyFields extends StatelessWidget {
             )
           else
             _text('QR data', column.userDefineQRData, (value) => onChanged(column.copyWith(userDefineQRData: value))),
-          _text('하단 text', column.userDefineQRText, (value) => onChanged(column.copyWith(userDefineQRText: value))),
+          if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE)
+            _BasicTextTemplateField(
+              value: column.userDefineQRText,
+              keywords: textKeywords,
+              enabled: enabled,
+              onChanged: (value) => onChanged(column.copyWith(userDefineQRText: value)),
+              label: '하단 text',
+              maxLength: null,
+              fieldKey: const Key('label-column-qr-caption'),
+              editKey: const Key('label-column-qr-caption-keywords'),
+              previewGuide: '하단 text의 키워드는 품목 값으로 바뀌며 스캔값은 변경하지 않습니다.',
+              resolveBarcode: (value, item) =>
+                  _resolveBarcodePreview(value, item, qrCaption: true),
+              previewItems: barcodePreviewItems,
+              previewRenderer: barcodePreviewRenderer,
+            )
+          else
+            _text('하단 text', column.userDefineQRText, (value) => onChanged(column.copyWith(userDefineQRText: value))),
           _text('나트륨 조합', column.natriumJoinString, (value) => onChanged(column.copyWith(natriumJoinString: value))),
           _integer('Pixel size', column.pixelSize, (value) => onChanged(column.copyWith(pixelSize: value))),
           _integer('Scale', column.qrCodeScalePercent, (value) => onChanged(column.copyWith(qrCodeScalePercent: value))),

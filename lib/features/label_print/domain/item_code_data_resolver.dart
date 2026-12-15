@@ -25,6 +25,7 @@ class ItemCodeColumnSpec {
     this.containColumnIds = const [],
     this.showGs1Code = false,
     this.barcodeTextTemplate = '',
+    this.qrTextAlignment = QRTextAlignment.ALIGN_CENTER,
   });
 
   factory ItemCodeColumnSpec.fromColumn(TColumn column) => ItemCodeColumnSpec(
@@ -47,6 +48,7 @@ class ItemCodeColumnSpec {
     containColumnIds: _parseColumnIds(column.containColumns),
     showGs1Code: column.showGS1Code,
     barcodeTextTemplate: column.userDefineBarcodeText,
+    qrTextAlignment: column.qrTextAlignment,
   );
 
   final int columnId;
@@ -66,6 +68,7 @@ class ItemCodeColumnSpec {
   final List<int> containColumnIds;
   final bool showGs1Code;
   final String barcodeTextTemplate;
+  final QRTextAlignment qrTextAlignment;
 
   bool get hasBarcodeTextTemplate =>
       typeCode == TColumnType.TYPE_BARCODE && barcodeTextTemplate.isNotEmpty;
@@ -459,10 +462,15 @@ Map<String, Object?> itemCodeBarcodeMetadata(
     ..['barcodeGs1'] = result.column.typeCode == TColumnType.TYPE_GS1_BARCODE
     ..['barcodeText'] = result.data;
   if (result.column.typeCode == TColumnType.TYPE_GS1_BARCODE ||
-      result.column.hasBarcodeTextTemplate) {
+      result.column.hasBarcodeTextTemplate ||
+      (_isQrColumn(result.column) &&
+          result.column.createType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE)) {
     next['barcodeDisplayText'] = result.displayText;
   } else {
     next.remove('barcodeDisplayText');
+  }
+  if (_isQrColumn(result.column)) {
+    next['barcodeCaptionAlignment'] = result.column.qrTextAlignment.textAlign.name;
   }
   if (!preserveTemplateBarcodeFormat) {
     next

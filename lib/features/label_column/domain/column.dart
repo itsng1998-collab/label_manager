@@ -1,6 +1,8 @@
 // UTF-8, 한국어 주석
 // ignore_for_file: constant_identifier_names, non_constant_identifier_names
 
+import 'dart:ui' show TextAlign;
+
 import 'package:label_manager/features/label_column/domain/column_base.dart';
 import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/core/barcode.dart';
@@ -12,6 +14,12 @@ enum QRTextAlignment {
 
   final int code;
   const QRTextAlignment(this.code);
+
+  TextAlign get textAlign => switch (this) {
+    ALIGN_LEFT => TextAlign.left,
+    ALIGN_CENTER => TextAlign.center,
+    ALIGN_RIGHT => TextAlign.right,
+  };
 }
 
 enum QRCodeCreateType {

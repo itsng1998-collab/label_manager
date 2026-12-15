@@ -777,7 +777,7 @@ String _propertySnapshotIdentity(FortuneObjectSelectionSnapshot snapshot) {
   final image = snapshot.activeImage;
   if (image != null) {
     final fields = image.extraFields;
-    return '${snapshot.sheetId}|${image.id}|${image.src}|${image.left}|${image.top}|${image.width}|${image.height}|${fields['rotation']}|${fields[fortuneImageObjectIdExtraKey]}|${fields[fortuneBarcodeObjectIdExtraKey]}|${fields['barcodeText']}|${fields['barcodeFormatId']}|${fields['barcodeFormatLabel']}|${fields['barcodeModuleScale']}|${fields['barcodeBarHeight']}|${fields['barcodeLeadingText']}|${fields['barcodeTrailingText']}|${fields['barcodeShowText']}|${fields['barcodeHumanReadableFontFamily']}|${fields['barcodeHumanReadableFontSize']}|${fields['preserveTemplateBarcodeFormat']}|${fields['barcodeAspectLocked']}';
+    return '${snapshot.sheetId}|${image.id}|${image.src}|${image.left}|${image.top}|${image.width}|${image.height}|${fields['rotation']}|${fields[fortuneImageObjectIdExtraKey]}|${fields[fortuneBarcodeObjectIdExtraKey]}|${fields['barcodeText']}|${fields['barcodeFormatId']}|${fields['barcodeFormatLabel']}|${fields['barcodeModuleScale']}|${fields['barcodeBarHeight']}|${fields['barcodeLeadingText']}|${fields['barcodeTrailingText']}|${fields['barcodeShowText']}|${fields['barcodeHumanReadableFontFamily']}|${fields['barcodeHumanReadableFontSize']}|${fields['preserveTemplateBarcodeFormat']}|${fields['barcodeAspectLocked']}|${fields['barcodeCaptionGap']}|${fields['barcodeCaptionAbove']}';
   }
   final line = snapshot.activeLine;
   if (line != null) {
@@ -1181,6 +1181,8 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
         _setField('trailingText', extra['barcodeTrailingText'] ?? '');
         _setField('fontFamily', extra['barcodeHumanReadableFontFamily'] ?? '');
         _setField('fontSize', extra['barcodeHumanReadableFontSize'] ?? 14.0);
+        _setGeometryField('captionGap', _imageNumber(image, 'barcodeCaptionGap') ?? 0);
+        _setField('captionPosition', extra['barcodeCaptionAbove'] == true ? 'above' : 'below');
         _barcodeShowText = extra['barcodeShowText'] == true;
         _barcodePreserveTemplateFormat = true;
         final draft = widget.barcodeDraft;
@@ -1375,6 +1377,15 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
           unchangedValue: _imageNumber(image, 'barcodeHumanReadableFontSize'));
         final text = _fields['barcodeText']?.text ?? '';
         final formatId = _fields['barcodeFormatId']?.text ?? '';
+        final isTwoDimensional = fortuneBarcodeIsTwoDimensional(formatId);
+        final gap = isTwoDimensional
+            ? _number('captionGap', geometry: true,
+                unchangedValue: _imageNumber(image, 'barcodeCaptionGap'))
+            : null;
+        if (isTwoDimensional && (gap == null || gap < 0)) {
+          setState(() => _error = 'QR과 글자 사이 간격은 0 이상이어야 합니다.');
+          return false;
+        }
         final linkedOption = _barcodeConnectionOption(connectionId);
         final excluded = linkedOption?.excludedFormatIds ?? const <String>{};
         if (excluded.contains(formatId)) {
@@ -1401,6 +1412,10 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
           moduleScale: moduleScale,
           barHeight: barHeight,
           fontSize: fontSize,
+          captionGap: gap,
+          captionAbove: isTwoDimensional
+              ? _fields['captionPosition']?.text == 'above'
+              : null,
           connectionId: connectionId,
         );
         _completePropertyDraft();
@@ -1485,6 +1500,8 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
     required double moduleScale,
     required double barHeight,
     required double fontSize,
+    required double? captionGap,
+    required bool? captionAbove,
     required String connectionId,
   }) async {
     if (_barcodeRenderPending) {
@@ -1519,6 +1536,8 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
           ? _fields['fontFamily']!.text.trim()
           : null,
       humanReadableFontSize: fontSize,
+      captionGap: captionGap,
+      captionAbove: captionAbove,
       connectionId: connectionId,
       preserveTemplateFormat: _barcodePreserveTemplateFormat,
       aspectLocked: _imageAspectLocked,
@@ -1717,6 +1736,25 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
           ),
           _barcodeFontField(),
           _field('텍스트 크기', 'fontSize'),
+          if (fortuneBarcodeIsTwoDimensional(_fields['barcodeFormatId']?.text)) ...[
+            _field('QR과 글자 사이 간격', 'captionGap', suffix: unit),
+            DropdownButtonFormField<String>(
+              key: const ValueKey('fortune-object-property-captionPosition'),
+              initialValue: _fields['captionPosition']!.text,
+              decoration: const InputDecoration(labelText: '글자 위치', isDense: true),
+              items: const [
+                DropdownMenuItem(value: 'below', child: Text('QR 아래')),
+                DropdownMenuItem(value: 'above', child: Text('QR 위')),
+              ],
+              onChanged: canMutate
+                  ? (value) {
+                      if (value == null) return;
+                      _fields['captionPosition']!.text = value;
+                      _markPropertyDraft();
+                    }
+                  : null,
+            ),
+          ],
         ],
       ]);
     } else if (line != null) {

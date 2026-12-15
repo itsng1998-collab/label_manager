@@ -143,6 +143,13 @@ List<FortuneObjectConnectionOption> commonLabelBarcodeObjectOptionsFromColumns(
         showHumanReadableText: typeCode == TColumnType.TYPE_QR_CODE
             ? column.showQRCodeText
             : column.showBarcodeNum,
+        captionAlignment: typeCode == TColumnType.TYPE_QR_CODE
+            ? column.qrTextAlignment.textAlign
+            : TextAlign.center,
+        humanReadableText: typeCode == TColumnType.TYPE_QR_CODE &&
+                column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE
+            ? column.userDefineQRText
+            : null,
         excludedFormatIds: typeCode == TColumnType.TYPE_GS1_BARCODE
             ? {
                 for (final format in labelSheetBarcodeFormats)

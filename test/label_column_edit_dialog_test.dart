@@ -1080,6 +1080,7 @@ void main() {
           qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_USER_DEFINE,
           useUserDefineQRData: true, userDefineQRData: originalData,
           userDefineQRText: 'CAP #TEXT1', showQRCodeText: true,
+          qrTextAlignment: QRTextAlignment.ALIGN_RIGHT,
           userDefineBarcodeText: 'UNCHANGED',
         ),
         _column(2, 'TEXT1', order: 2),
@@ -1133,6 +1134,22 @@ void main() {
     await tester.tap(find.byKey(const Key('label-column-text-template-apply')));
     await tester.pumpAndSettle();
     expect(tester.widget<TextFormField>(field).controller!.text, 'DATA #TEXT1');
+    await _tapVisible(tester, find.byKey(const Key('label-column-qr-caption-keywords')));
+    await tester.enterText(input, '9876 ');
+    await tester.tap(keyword);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(keyword);
+    await tester.pump();
+    expect(tester.widget<TextField>(input).controller!.text, '9876 #TEXT1');
+    await tester.tap(preview);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('품목B').last);
+    await tester.pumpAndSettle();
+    expect(requests.last.text, 'DATA 0012');
+    expect(requests.last.humanReadableText, '9876 0012');
+    expect(requests.last.captionAlignment, TextAlign.right);
+    await tester.tap(find.byKey(const Key('label-column-text-template-apply')));
+    await tester.pumpAndSettle();
     await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
     await tester.tap(find.byKey(const Key('label-column-main-save')));
     await tester.pump();
@@ -1142,11 +1159,11 @@ void main() {
     await tester.pump();
     final updated = saved!.updatedColumns.single.column;
     expect(updated.userDefineQRData, 'DATA #TEXT1');
-    expect(updated.userDefineQRText, 'CAP #TEXT1');
+    expect(updated.userDefineQRText, '9876 #TEXT1');
     expect(updated.userDefineBarcodeText, 'UNCHANGED');
     expect(updated.useUserDefineQRData, isTrue);
     expect(updated.qrCodeCreateType, QRCodeCreateType.QRCODE_TYPE_USER_DEFINE);
-    expect(saved!.changedKeysByColumnId[1], {'userQrData'});
+    expect(saved!.changedKeysByColumnId[1], {'userQrData', 'userQrText'});
     expect(tester.takeException(), isNull);
   });
 

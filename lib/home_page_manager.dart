@@ -9858,6 +9858,11 @@ Future<fs.FortuneWorkbook> _renderItemOutputPreviewBarcodes(
             leadingText: '${extra['barcodeLeadingText'] ?? ''}',
             trailingText: '${extra['barcodeTrailingText'] ?? ''}',
             humanReadableText: extra['barcodeDisplayText']?.toString(),
+            captionAlignment:
+                TextAlign.values.asNameMap()[extra['barcodeCaptionAlignment']] ??
+                TextAlign.center,
+            captionGap: _itemPreviewExtraDouble(extra, 'barcodeCaptionGap'),
+            captionAbove: extra['barcodeCaptionAbove'] == true,
             isGs1: extra['barcodeGs1'] == true,
             showHumanReadableText: extra['barcodeShowText'] == true,
             humanReadableFontFamily:

@@ -146,7 +146,7 @@ Future<FortuneBarcodeRenderResult?> labelSheetBarcodeRenderer(
     mimeType: 'image/png',
     pixelWidth: rasterWidth,
     pixelHeight: height,
-    bodyTop: bodyBounds.top,
+    bodyTop: bodyBounds.top + _labelSheetBarcodeBodyOffset(request, height, bodyHeight),
     bodyHeight: bodyBounds.height,
   );
 }
@@ -281,6 +281,17 @@ String _labelSheetBarcodeDisplayText(FortuneBarcodeRequest request) {
   return '${request.leadingText}${request.humanReadableText ?? request.text}${request.trailingText}';
 }
 
+bool _labelSheetHasBarcodeCaption(FortuneBarcodeRequest request) =>
+    request.showHumanReadableText && _labelSheetBarcodeDisplayText(request).isNotEmpty;
+
+bool _labelSheetCaptionAbove(FortuneBarcodeRequest request) =>
+    _labelSheetHasBarcodeCaption(request) &&
+    !_labelSheetLinearBarcodeFormatIds.contains(request.formatId) &&
+    request.captionAbove;
+
+int _labelSheetBarcodeBodyOffset(FortuneBarcodeRequest request, int height, int bodyHeight) =>
+    _labelSheetCaptionAbove(request) ? height - bodyHeight : 0;
+
 Future<Uint8List> _labelSheetComposeBarcodePng(
   FortuneBarcodeRequest request,
   imglib.Image scaledBarcode, {
@@ -291,6 +302,7 @@ Future<Uint8List> _labelSheetComposeBarcodePng(
 }) async {
   final recorder = ui.PictureRecorder();
   final canvas = Canvas(recorder);
+  final bodyOffset = _labelSheetBarcodeBodyOffset(request, height, bodyHeight);
   final barPaint = Paint()
     ..color = Colors.black
     ..style = PaintingStyle.fill;
@@ -305,7 +317,7 @@ Future<Uint8List> _labelSheetComposeBarcodePng(
         canvas.drawRect(
           ui.Rect.fromLTWH(
             runStart.toDouble(),
-            y.toDouble(),
+            (y + bodyOffset).toDouble(),
             (x - runStart).toDouble(),
             1,
           ),
@@ -318,7 +330,7 @@ Future<Uint8List> _labelSheetComposeBarcodePng(
       canvas.drawRect(
         ui.Rect.fromLTWH(
           runStart.toDouble(),
-          y.toDouble(),
+          (y + bodyOffset).toDouble(),
           (width - runStart).toDouble(),
           1,
         ),
@@ -327,15 +339,23 @@ Future<Uint8List> _labelSheetComposeBarcodePng(
     }
   }
 
-  if (request.showHumanReadableText) {
+  if (_labelSheetHasBarcodeCaption(request)) {
     final textPainter = _labelSheetBarcodeTextPainter(request)..layout();
     final logicalTextWidth = textWidth ?? width;
-    final left = math.max(0.0, (logicalTextWidth - textPainter.width) / 2);
-    final top = math.max(bodyHeight.toDouble(), height - textPainter.height);
+    final remaining = math.max(0.0, logicalTextWidth - textPainter.width);
+    final left = switch (request.captionAlignment) {
+      TextAlign.left => 0.0,
+      TextAlign.right => remaining,
+      _ => remaining / 2,
+    };
+    final top = _labelSheetCaptionAbove(request)
+        ? 0.0
+        : math.max(bodyHeight.toDouble(), height - textPainter.height);
     canvas.save();
     canvas.scale(width / logicalTextWidth, 1);
     textPainter.paint(canvas, ui.Offset(left, top));
     canvas.restore();
+    textPainter.dispose();
   }
 
   final picture = recorder.endRecording();
@@ -392,10 +412,12 @@ TextPainter _labelSheetBarcodeTextPainter(FortuneBarcodeRequest request) {
   FortuneBarcodeRequest request,
 ) {
   final textPainter = _labelSheetBarcodeTextPainter(request)..layout();
-  return (
+  final size = (
     width: math.max(1, textPainter.width.ceil()),
     height: math.max(1, textPainter.height.ceil()),
   );
+  textPainter.dispose();
+  return size;
 }
 
 _LabelSheetBarcodeGeometry _labelSheetBarcodeGeometry(
@@ -403,13 +425,15 @@ _LabelSheetBarcodeGeometry _labelSheetBarcodeGeometry(
 ) {
   final isLinear = _labelSheetLinearBarcodeFormatIds.contains(request.formatId);
   final moduleScale = request.moduleScale.round().clamp(1, 16);
-  final textMetrics = request.showHumanReadableText
+  final hasCaption = _labelSheetHasBarcodeCaption(request);
+  final textMetrics = hasCaption
       ? _labelSheetBarcodeTextMetrics(request)
       : (width: 0, height: 0);
   final textHeight = textMetrics.height;
   final contentWidth = math.max(1, request.text.length * 10 * moduleScale);
-  final displayTextWidth = request.showHumanReadableText
-      ? textMetrics.width
+  final displayTextWidth = textMetrics.width;
+  final gap = hasCaption && !isLinear
+      ? request.captionGap.clamp(0, 4095).round()
       : 0;
   final requestedWidth = request.width.round();
   final requestedHeight = request.height.round();
@@ -427,13 +451,13 @@ _LabelSheetBarcodeGeometry _labelSheetBarcodeGeometry(
       ? requestedHeight.clamp(1, 4096)
       : math.min(
           4096,
-          barcodeHeight + (request.showHumanReadableText ? textHeight : 0),
+          barcodeHeight + textHeight + gap,
         );
   final bodyHeight = math.max(
     1,
     math.min(
       barcodeHeight,
-      height - (request.showHumanReadableText ? textHeight : 0),
+      height - textHeight - gap,
     ),
   );
   final drawableWidth = math.max(1, width);
