@@ -72,6 +72,9 @@ class ItemCodeColumnSpec {
 
   bool get hasBarcodeTextTemplate =>
       typeCode == TColumnType.TYPE_BARCODE && barcodeTextTemplate.isNotEmpty;
+
+  bool get hasBarcodeCaptionTemplate =>
+      typeCode == TColumnType.TYPE_BARCODE && userDefineText.trim().isNotEmpty;
 }
 
 @immutable
@@ -95,6 +98,17 @@ class ItemCodeDataResult {
   final bool showText;
   final String? warning;
   final String? error;
+
+  String? get barcodeDisplayTextOverride => switch (column.typeCode) {
+    TColumnType.TYPE_BARCODE
+        when column.hasBarcodeTextTemplate || column.hasBarcodeCaptionTemplate =>
+      displayText,
+    TColumnType.TYPE_GS1_BARCODE => displayText,
+    TColumnType.TYPE_QR_CODE
+        when column.createType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE =>
+      displayText,
+    _ => null,
+  };
 }
 
 String itemCodeTokenColumnValue({
@@ -352,7 +366,9 @@ class ItemCodeDataResolver {
   }) => ItemCodeDataResult(
     column: column,
     data: data,
-    displayText: displayText,
+    displayText: column.hasBarcodeCaptionTemplate
+        ? _replaceTokens(column.userDefineText)
+        : displayText,
     barcodeFormatId: formatId,
     barcodeFormatLabel: _formatLabel(formatId),
     showText: _isQrColumn(column) ? column.showQrText : column.showBarcodeText,
@@ -461,11 +477,9 @@ Map<String, Object?> itemCodeBarcodeMetadata(
     ..['preserveTemplateBarcodeFormat'] = true
     ..['barcodeGs1'] = result.column.typeCode == TColumnType.TYPE_GS1_BARCODE
     ..['barcodeText'] = result.data;
-  if (result.column.typeCode == TColumnType.TYPE_GS1_BARCODE ||
-      result.column.hasBarcodeTextTemplate ||
-      (_isQrColumn(result.column) &&
-          result.column.createType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE)) {
-    next['barcodeDisplayText'] = result.displayText;
+  final caption = result.barcodeDisplayTextOverride;
+  if (caption != null) {
+    next['barcodeDisplayText'] = caption;
   } else {
     next.remove('barcodeDisplayText');
   }

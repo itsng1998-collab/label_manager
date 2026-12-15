@@ -826,6 +826,30 @@ void main() {
     expect(requests.last.humanReadableText, 'LOT 0012');
     await tester.tap(find.byKey(const Key('label-column-text-template-apply')));
     await tester.pumpAndSettle();
+    final captionField = find.byKey(const Key('label-column-barcode-caption'));
+    final captionButton = find.byKey(const Key('label-column-barcode-caption-keywords'));
+    await _tapVisible(tester, captionButton);
+    await tester.enterText(input, 'ITEM ');
+    await tester.tap(keyword);
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.tap(keyword);
+    await tester.pump();
+    expect(tester.widget<TextField>(input).controller!.text, 'ITEM #TEXT1');
+    await tester.tap(select);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('품목B').last);
+    await tester.pumpAndSettle();
+    expect(requests.last.text, 'LOT 0012');
+    expect(requests.last.humanReadableText, 'ITEM 0012');
+    await tester.tap(find.byKey(const Key('label-column-text-template-apply')));
+    await tester.pumpAndSettle();
+
+    final showNumber = find.widgetWithText(CheckboxListTile, '번호 표시');
+    await _tapVisible(tester, showNumber);
+    expect(tester.widget<TextFormField>(captionField).enabled, isFalse);
+    expect(tester.widget<IconButton>(captionButton).onPressed, isNull);
+    await _tapVisible(tester, showNumber);
+    expect(tester.widget<TextFormField>(captionField).controller!.text, 'ITEM #TEXT1');
     await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
     await tester.tap(find.byKey(const Key('label-column-main-save')));
     await tester.pump();
@@ -834,7 +858,8 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(saved!.updatedColumns.single.column.userDefineBarcodeText, 'LOT #TEXT1');
-    expect(saved!.changedKeysByColumnId[1], {'barcodeText'});
+    expect(saved!.updatedColumns.single.column.userDefineQRText, 'ITEM #TEXT1');
+    expect(saved!.changedKeysByColumnId[1], {'barcodeText', 'userQrText'});
     expect(tester.takeException(), isNull);
   });
 

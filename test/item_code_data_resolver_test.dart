@@ -275,6 +275,32 @@ void main() {
     expect(result.data, 'LOT 0012 #TEXT100');
     expect(result.displayText, 'LOT 0012 #TEXT100');
   });
+  test('1D caption template changes display text without changing scan data', () {
+    for (final (scanTemplate, scanValue) in [('', '1234'), ('#SCAN', '5678')]) {
+      final barcode = _column(
+        id: 1, keyword: 'BARCODE', name: '바코드',
+        type: TColumnType.TYPE_BARCODE,
+        caption: scanTemplate, text: 'LOT #LOT',
+      );
+      final result = ItemCodeDataResolver(
+        itemName: '품목',
+        columns: [
+          barcode,
+          _column(id: 2, keyword: 'SCAN', name: '스캔값'),
+          _column(id: 3, keyword: 'LOT', name: '로트'),
+        ],
+        columnValue: (id) => {1: '1234', 2: '5678', 3: '0012'}[id]!,
+      ).resolveObject('#BARCODE')!;
+      expect(result.data, scanValue);
+      expect(result.displayText, 'LOT 0012');
+      final metadata = itemCodeBarcodeMetadata(
+        {}, result, preserveTemplateBarcodeFormat: false,
+      );
+      expect(metadata['barcodeText'], scanValue);
+      expect(metadata['barcodeDisplayText'], 'LOT 0012');
+    }
+  });
+
   test('removing custom caption clears stale output override', () {
     final barcode = _column(
       id: 1, keyword: 'BARCODE', name: '바코드',
