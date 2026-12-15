@@ -758,7 +758,7 @@ void main() {
     await _tapVisible(tester, find.text('QR').last);
     await tester.pumpAndSettle();
     expect(find.text('하단 text 표시'), findsOneWidget);
-    expect(find.text('글꼴 크기'), findsOneWidget);
+    expect(find.text('텍스트 크기'), findsOneWidget);
 
     await tester.tap(find.byKey(const Key('label-column-main-save')));
     await tester.pump();
@@ -1242,16 +1242,83 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('QR other creation modes retain the existing simple data field', (tester) async {
-    await _pumpDialog(tester, columns: [
+  testWidgets('QR modes show only applicable fields without clearing stored values', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(1400, 900));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    LabelColumnSaveCommand? saved;
+    await _pumpDialog(tester, onSave: (command) async => saved = command, columns: [
       _column(1, 'QRDATA').copyWith(
         columnType: qrColumnType, barcodeType: BarcodeType.QrCode,
-        qrCodeCreateType: QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT,
-        userDefineQRData: 'UNCHANGED',
+        userDefineQRData: 'SCAN', userDefineQRText: 'CAPTION',
+        natriumJoinString: 'NATRIUM', autoInc: true,
+        useUserDefineQRData: true, pixelSize: 7, qrCodeScalePercent: 75,
+        qrTextFontName: 'Courier New', qrTextFontSize: 19, showQRCodeText: true,
       ),
     ]);
-    expect(find.byKey(const Key('label-column-qr-data-keywords')), findsNothing);
-    expect(find.text('QR data'), findsOneWidget);
+    final mode = find.byType(DropdownMenu<QRCodeCreateType>);
+    final data = find.byKey(const Key('label-column-qr-user-define-data'));
+    final caption = find.byKey(const Key('label-column-qr-caption'));
+    final font = find.byKey(const Key('label-column-qr-font'));
+    final alignment = find.byType(DropdownMenu<QRTextAlignment>);
+    final autoInc = find.byKey(const Key('label-column-auto-inc'));
+    void expectMode({required bool custom, required bool sodium}) {
+      expect(data, custom ? findsOneWidget : findsNothing);
+      expect(caption, custom ? findsOneWidget : findsNothing);
+      expect(find.text('나트륨 조합'), sodium ? findsOneWidget : findsNothing);
+      expect(find.text('하단 text 표시'), sodium ? findsNothing : findsOneWidget);
+      expect(font, sodium ? findsNothing : findsOneWidget);
+      expect(find.text('텍스트 크기'), sodium ? findsNothing : findsOneWidget);
+      expect(alignment, sodium ? findsNothing : findsOneWidget);
+      expect(autoInc, !sodium && !custom ? findsOneWidget : findsNothing);
+      expect(find.widgetWithText(CheckboxListTile, '사용자 정의 data'), findsNothing);
+      expect(find.text('QR data'), findsNothing);
+      expect(find.text('Pixel size'), findsNothing);
+      expect(find.text('Scale'), findsNothing);
+    }
+
+    expectMode(custom: false, sodium: false);
+    expect(tester.widget<DropdownMenu<QRTextAlignment>>(alignment)
+        .dropdownMenuEntries.map((entry) => entry.label), ['왼쪽', '가운데', '오른쪽']);
+    await _tapVisible(tester, font);
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(of: font, matching: find.byType(EditableText)),
+      'Ari',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'Arial').hitTestable().last);
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, mode);
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.widgetWithText(MenuItemButton, '사용자 정의').last);
+    await tester.pumpAndSettle();
+    expectMode(custom: true, sodium: false);
+    expect(tester.widget<TextFormField>(data).controller!.text, 'SCAN');
+    expect(tester.widget<TextFormField>(caption).controller!.text, 'CAPTION');
+    await _tapVisible(tester, mode);
+    await tester.pumpAndSettle();
+    await _tapVisible(tester, find.widgetWithText(MenuItemButton, '나트륨 표시 사항').last);
+    await tester.pumpAndSettle();
+    expectMode(custom: false, sodium: true);
+    await _tapVisible(tester, find.byKey(const Key('label-column-property-apply')));
+    await tester.tap(find.byKey(const Key('label-column-main-save')));
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '확인').last);
+    await tester.pump();
+    await tester.pump();
+    final updated = saved!.updatedColumns.single.column;
+    expect(saved!.changedKeysByColumnId[1], {'qrCreateType', 'qrTextFont'});
+    expect(updated.userDefineQRData, 'SCAN');
+    expect(updated.userDefineQRText, 'CAPTION');
+    expect(updated.natriumJoinString, 'NATRIUM');
+    expect(updated.useUserDefineQRData, isTrue);
+    expect(updated.pixelSize, 7);
+    expect(updated.qrCodeScalePercent, 75);
+    expect(updated.autoInc, isTrue);
+    expect(updated.qrTextFontName, 'Arial');
+    expect(updated.qrTextFontSize, 19);
+    expect(updated.showQRCodeText, isTrue);
   });
 
   testWidgets('time barcode uses legacy options and disables for EAN13', (

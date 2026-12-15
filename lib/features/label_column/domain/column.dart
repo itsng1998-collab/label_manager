@@ -20,6 +20,12 @@ enum QRTextAlignment {
     ALIGN_CENTER => TextAlign.center,
     ALIGN_RIGHT => TextAlign.right,
   };
+
+  String get label => switch (this) {
+    ALIGN_LEFT => '왼쪽',
+    ALIGN_CENTER => '가운데',
+    ALIGN_RIGHT => '오른쪽',
+  };
 }
 
 enum QRCodeCreateType {
@@ -30,9 +36,16 @@ enum QRCodeCreateType {
 
   final int code;
   const QRCodeCreateType(this.code);
+
+  bool get supportsQrCaption => this != QRCODE_TYPE_NATRIUM;
+  bool get supportsQrAutoIncrement => this == QRCODE_TYPE_PLAIN_TEXT;
 }
 
 class TColumn extends TColumnBase {
+  bool get effectiveAutoInc =>
+      autoInc && (columnType.code != TColumnType.TYPE_QR_CODE ||
+          qrCodeCreateType.supportsQrAutoIncrement);
+
   // Keep DB baselines separate from unsaved common-label edits.
   final bool persistedMissingKeywordCheck;
   final bool persistedMainMissingKeywordCheck;

@@ -227,6 +227,8 @@ class FortuneObjectConnectionOption {
     this.showHumanReadableText,
     this.captionAlignment = TextAlign.center,
     this.humanReadableText,
+    this.humanReadableFontFamily,
+    this.humanReadableFontSize,
     this.excludedFormatIds = const {},
     this.isGs1 = false,
   });
@@ -238,6 +240,8 @@ class FortuneObjectConnectionOption {
   final bool? showHumanReadableText;
   final TextAlign captionAlignment;
   final String? humanReadableText;
+  final String? humanReadableFontFamily;
+  final double? humanReadableFontSize;
   final Set<String> excludedFormatIds;
   final bool isGs1;
 }
@@ -1765,6 +1769,7 @@ class FortuneSheetController extends ChangeNotifier {
     bool? aspectLocked,
     double? captionGap,
     bool? captionAbove,
+    TextAlign? captionAlignmentOverride,
   }) async {
     return await _state?._renderSelectedBarcodeFromController(
           text: text,
@@ -1786,6 +1791,7 @@ class FortuneSheetController extends ChangeNotifier {
           aspectLocked: aspectLocked,
           captionGap: captionGap,
           captionAbove: captionAbove,
+          captionAlignmentOverride: captionAlignmentOverride,
         ) ??
         FortuneBarcodePropertyRenderOutcome.stale;
   }
@@ -25780,7 +25786,9 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
     final showHumanReadableText = _barcodeShowHumanReadableText;
     final existingBarcodeFields =
         _imageById(_barcodeEditingImageId ?? '')?.extraFields ?? const {};
-    final captionAlignment = linkedOption?.captionAlignment ??
+    final captionAlignment =
+        TextAlign.values.asNameMap()[existingBarcodeFields['barcodeCaptionAlignmentOverride']] ??
+        linkedOption?.captionAlignment ??
         TextAlign.values.asNameMap()[existingBarcodeFields['barcodeCaptionAlignment']] ??
         TextAlign.center;
     final captionGap =
@@ -25867,6 +25875,8 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
       'barcodeHumanReadableFontFamily': _selectedBarcodeTextFontFamily,
       'barcodeHumanReadableFontSize': _barcodeHumanReadableFontSize,
       'barcodeCaptionAlignment': captionAlignment.name,
+      if (existingBarcodeFields['barcodeCaptionAlignmentOverride'] case final String alignment)
+        'barcodeCaptionAlignmentOverride': alignment,
       if (captionGap != 0) 'barcodeCaptionGap': captionGap,
       if (captionAbove) 'barcodeCaptionAbove': true,
       'preserveTemplateBarcodeFormat': true,
@@ -26395,6 +26405,10 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
           selected.formatLabel,
         ).clamp(0, _effectiveBarcodeFormats.length - 1);
         _barcodeShowHumanReadableText = selected.showHumanReadableText ?? false;
+        if (fortuneBarcodeIsTwoDimensional(selected.formatId)) {
+          _barcodeHumanReadableFontFamily = selected.humanReadableFontFamily;
+          _barcodeHumanReadableFontSize = selected.humanReadableFontSize ?? 14;
+        }
       }
       _barcodeObjectIdMenuOpen = false;
       _barcodeObjectIdMenuHoveredIndex = null;
@@ -28086,6 +28100,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
     bool? aspectLocked,
     double? captionGap,
     bool? captionAbove,
+    TextAlign? captionAlignmentOverride,
   }) async {
     if (_panelBarcodeRequestTokens.isNotEmpty) {
       return FortuneBarcodePropertyRenderOutcome.stale;
@@ -28140,7 +28155,12 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
            source.extraFields['barcodeGs1'] == true));
     final sameConnection = (source.extraFields[fortuneBarcodeObjectIdExtraKey] ?? '') ==
         connectionId.trim();
-    final alignment = linkedOption?.captionAlignment ??
+    final alignmentOverride = captionAlignmentOverride ??
+        (sameConnection
+            ? TextAlign.values.asNameMap()[source.extraFields['barcodeCaptionAlignmentOverride']]
+            : null);
+    final alignment = alignmentOverride ??
+        linkedOption?.captionAlignment ??
         (sameConnection
             ? TextAlign.values.asNameMap()[source.extraFields['barcodeCaptionAlignment']]
             : null) ??
@@ -28254,6 +28274,8 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
       'barcodeHumanReadableFontFamily': humanReadableFontFamily,
       'barcodeHumanReadableFontSize': humanReadableFontSize,
       'barcodeCaptionAlignment': alignment.name,
+      if (alignmentOverride != null)
+        'barcodeCaptionAlignmentOverride': alignmentOverride.name,
       if (gap != 0 || source.extraFields.containsKey('barcodeCaptionGap'))
         'barcodeCaptionGap': gap,
       if (above || source.extraFields.containsKey('barcodeCaptionAbove'))
@@ -28264,6 +28286,9 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
           (result.bodyHeight ?? result.pixelHeight ?? imageHeight).toDouble(),
       fortuneBarcodeIdLabelPrintExcludedExtraKey: true,
     };
+    if (alignmentOverride == null) {
+      extraFields.remove('barcodeCaptionAlignmentOverride');
+    }
     if (connectionId.trim() !=
         (source.extraFields[fortuneBarcodeObjectIdExtraKey] ?? '')) {
       extraFields.remove('barcodeDisplayText');

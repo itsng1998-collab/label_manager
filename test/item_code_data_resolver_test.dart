@@ -75,6 +75,22 @@ void main() {
     expect(metadata['barcodeDisplayText'], 'TEST1');
   });
 
+  test('QR without a visible custom data field ignores stored templates', () {
+    for (final mode in [
+      QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT,
+      QRCodeCreateType.BARCODE_TEXT_LINK,
+    ]) {
+      final column = _column(
+        id: 1, keyword: 'QR', name: 'QR', type: TColumnType.TYPE_QR_CODE,
+        createType: mode, data: 'IGNORED SCAN', text: 'IGNORED CAPTION',
+      );
+      final result = ItemCodeDataResolver(
+        itemName: '', columns: [column], columnValue: (_) => '1234',
+      ).resolve(column);
+      expect((result.data, result.displayText), ('1234', '1234'));
+    }
+  });
+
   test(
     'configured whitespace QR payload is not replaced and clears stale warning',
     () {
@@ -536,6 +552,7 @@ void main() {
           type: TColumnType.TYPE_QR_CODE,
           barcodeType: BarcodeType.QrCode,
           createType: QRCodeCreateType.QRCODE_TYPE_NATRIUM,
+          data: 'IGNORED SCAN', text: 'IGNORED CAPTION',
           natrium:
               '제품명-품목-/나트륨mg-NA-/제공량-AMOUNT-/비교표준값-AVG-/제조원-MAKER-/제품유형-TYPE-',
         ),
@@ -555,6 +572,14 @@ void main() {
       expect(result.data, contains('i=%EB%A7%A4%EC%9A%B4%20%EB%A9%B4'));
       expect(result.data, contains('p=A%09B'));
       expect(result.data, contains('&n=500&t=100%20g&nn=50'));
+      expect(result.showText, isFalse);
+      final metadata = itemCodeBarcodeMetadata(
+        {'barcodeShowText': true, 'barcodeCaptionAlignment': 'right'},
+        result, preserveTemplateBarcodeFormat: true,
+      );
+      expect(metadata['barcodeShowText'], isFalse);
+      expect(metadata['barcodeCaptionAlignment'], 'center');
+      expect(metadata['barcodeDisplayText'], isNull);
       expect(result.data, contains('it=%EB%A9%B4%EB%A5%98'));
     });
 

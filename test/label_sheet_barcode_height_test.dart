@@ -717,12 +717,15 @@ void main() {
         barcodeType: BarcodeType.QrCode,
         showQRCodeText: showText,
         showBarcodeNum: !showText,
+        qrTextFontName: 'Courier New',
+        qrTextFontSize: 16,
       );
       final requests = <FortuneBarcodeRequest>[];
       final controller = await _pumpCanvas(
         tester,
         requests,
         millimeters: false,
+        fontFamilies: ['Arial', 'Courier New'],
         formats: labelSheetBarcodeFormats,
         connectionOptions: commonLabelBarcodeObjectOptionsFromColumns([column]),
       );
@@ -745,6 +748,8 @@ void main() {
       expect(barcode.extraFields['barcodeShowText'], showText);
       expect(requests.single.formatId, 'qrCode');
       expect(requests.single.showHumanReadableText, showText);
+      expect(requests.single.humanReadableFontFamily, 'Courier New');
+      expect(requests.single.humanReadableFontSize, 16);
       if (const bool.fromEnvironment('BARCODE_HEIGHT_NATIVE')) {
         final png = image.decodePng(base64Decode(barcode.src.split(',').last))!;
         final bodyHeight =
@@ -815,7 +820,7 @@ void main() {
         await _tapDialog(tester, fortuneBarcodeTextFontSizeComboRect);
         final sizes = _painter(tester);
         expect(sizes.barcodeTextFontSizeMenuOpen, isTrue);
-        final sizeIndex = sizes.barcodeTextFontSizeOptions.indexOf('16');
+        final sizeIndex = sizes.barcodeTextFontSizeOptions.indexOf('12');
         expect(sizeIndex, isNonNegative);
         await _tapDialog(tester, (rect) {
           final menu = fortuneBarcodeTextFontSizeMenuRect(rect, sizes.barcodeTextFontSizeOptions.length);
@@ -844,9 +849,9 @@ void main() {
       expect(restored.extraFields['barcodeShowText'], is2D);
       if (is2D) {
         expect(request.humanReadableFontFamily, 'Courier New');
-        expect(request.humanReadableFontSize, 16);
+        expect(request.humanReadableFontSize, 12);
         expect(restored.extraFields['barcodeHumanReadableFontFamily'], 'Courier New');
-        expect(restored.extraFields['barcodeHumanReadableFontSize'], 16);
+        expect(restored.extraFields['barcodeHumanReadableFontSize'], 12);
       }
     });
   }
@@ -861,11 +866,24 @@ void main() {
           extraFields: const {
             'fortuneBarcode': true, 'barcodeText': '1234',
             'barcodeFormatId': 'qrCode', 'barcodeShowText': true,
+            fortuneBarcodeObjectIdExtraKey: '#QR',
           },
+        ),
+      ],
+      connectionOptions: const [
+        FortuneObjectConnectionOption(
+          value: '#QR', label: 'QR', formatId: 'qrCode',
+          captionAlignment: TextAlign.left,
         ),
       ],
     );
     controller.selectObject(const FortuneSheetObjectKey(FortuneSheetObjectKind.barcode, 'qr'));
+    await tester.pumpAndSettle();
+    final alignment = find.byKey(const ValueKey('fortune-object-property-captionAlignment'));
+    await _revealProperty(tester, alignment);
+    await tester.tap(alignment);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('오른쪽').last);
     await tester.pumpAndSettle();
     final gap = find.byKey(const ValueKey('fortune-object-property-captionGap'));
     await _revealProperty(tester, gap);
@@ -879,6 +897,7 @@ void main() {
     await _applyProperties(tester, controller);
     expect(requests.last.captionGap, 8);
     expect(requests.last.captionAbove, isTrue);
+    expect(requests.last.captionAlignment, TextAlign.right);
 
     final x = find.byKey(const ValueKey('fortune-object-property-left'));
     await _revealProperty(tester, x);
@@ -895,6 +914,19 @@ void main() {
     expect((restored.left, restored.width, restored.height), (50, 150, 150));
     expect(restored.extraFields['barcodeCaptionGap'], 8);
     expect(restored.extraFields['barcodeCaptionAbove'], isTrue);
+    expect(restored.extraFields['barcodeCaptionAlignmentOverride'], 'right');
+    final linkedSpec = ItemCodeColumnSpec(
+      columnId: 1, keyword: 'QR', columnName: 'QR', typeCode: TColumnType.TYPE_QR_CODE,
+      barcodeType: BarcodeType.QrCode, createType: QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT,
+      userDefineData: '', userDefineText: '', natriumJoinString: '',
+      showBarcodeText: true, showQrText: true, qrTextAlignment: QRTextAlignment.ALIGN_LEFT,
+    );
+    final resolved = ItemCodeDataResolver(
+      itemName: '', columns: [linkedSpec], columnValue: (_) => '1234',
+    ).resolve(linkedSpec);
+    expect(itemCodeBarcodeMetadata(
+      restored.extraFields, resolved, preserveTemplateBarcodeFormat: true,
+    )['barcodeCaptionAlignment'], 'right');
     final scaled = fortuneImageResizeExtraFieldsForMetadata(
       restored, width: 300, height: 300, usesMillimeters: false,
     );
@@ -917,12 +949,17 @@ void main() {
         qrTextAlignment: QRTextAlignment.ALIGN_RIGHT,
         showQRCodeText: true,
       );
-      final spec = ItemCodeColumnSpec.fromColumn(column);
-      final result = ItemCodeDataResolver(
-        itemName: '9876', columns: [spec], columnValue: (_) => '',
-      ).resolveObject('#QR')!;
       int? zeroGapBodyHeight;
-      for (final (above, gap) in [(false, 0), (true, 0), (true, 12)]) {
+      String? baselinePng;
+      for (final (above, gap, legacyFields) in [
+        (false, 0, false), (false, 0, true), (true, 0, false), (true, 12, false),
+      ]) {
+        final spec = ItemCodeColumnSpec.fromColumn(legacyFields
+            ? column.copyWith(useUserDefineQRData: true, pixelSize: 7, qrCodeScalePercent: 75)
+            : column);
+        final result = ItemCodeDataResolver(
+          itemName: '9876', columns: [spec], columnValue: (_) => '',
+        ).resolveObject('#QR')!;
         final extra = itemCodeBarcodeMetadata({
           'fortuneBarcode': true,
           'itemCodePreviewResolved': true,
@@ -952,6 +989,8 @@ void main() {
         zeroGapBodyHeight ??= bodyHeight;
         expect(bodyHeight, zeroGapBodyHeight - gap);
         final barcode = preview.activeSheet.images.single;
+        if (!above && !legacyFields) baselinePng = barcode.src;
+        if (legacyFields) expect(barcode.src, baselinePng);
         final png = image.decodePng(base64Decode(barcode.src.split(',').last))!;
         final bodyTop = (barcode.extraFields[fortuneBarcodeBodyTopExtraKey] as num).round();
         final bodyBottom = bodyTop +

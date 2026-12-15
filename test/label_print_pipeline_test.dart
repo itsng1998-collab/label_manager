@@ -10,6 +10,7 @@ import 'package:label_manager/features/label_column/domain/column_type.dart';
 import 'package:label_manager/features/label_print/domain/label_print.dart';
 import 'package:label_manager/features/label_print/presentation/label_print_page.dart';
 import 'package:label_manager/features/label_print/data/label_print_persistence.dart';
+import 'package:label_manager/features/label_print/domain/label_print_auto_increment.dart';
 import 'package:label_manager/features/label_size/domain/label_size.dart';
 import 'package:label_manager/printing/label_print_dispatcher.dart';
 import 'package:label_manager/features/label_print/application/label_print_pipeline.dart';
@@ -418,6 +419,41 @@ void main() {
       const ColumnItemKey(columnId: 2, itemId: 10): '011',
       const ColumnItemKey(columnId: 4, itemId: 10): '022',
     });
+  });
+
+  test('hidden QR auto increment is ignored by copy projection and print saves', () {
+    final columns = [
+      for (final (id, mode) in [
+        (1, QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT),
+        (2, QRCodeCreateType.QRCODE_TYPE_USER_DEFINE),
+        (3, QRCodeCreateType.QRCODE_TYPE_NATRIUM),
+      ])
+        _column(id, autoIncSave: true, autoIncUpdate: true).copyWith(
+          columnType: const TColumnType(code: TColumnType.TYPE_QR_CODE, name: 'QR', order: 1),
+          qrCodeCreateType: mode,
+          barcodeType: BarcodeType.QrCode,
+        ),
+    ];
+    final contents = {
+      for (final column in columns)
+        ColumnItemKey(columnId: column.columnId, itemId: 10): _content(column.columnId, '001'),
+    };
+    final units = expandLabelPrintUnits(
+      [_row(10, 2)], referenceAt: _referenceAt, columns: columns, columnContents: contents,
+    );
+    expect(
+      projectLabelPrintColumnValues(
+        itemId: 10, copyIndex: 1, columns: columns,
+        columnContents: contents, referenceAt: _referenceAt,
+      ),
+      {1: '002', 2: '001', 3: '001'},
+    );
+    final plan = buildAcceptedAutoIncrementValuePlan(
+      acceptedUnits: units, columns: columns, columnContents: contents, referenceAt: _referenceAt,
+    );
+    final expected = {const ColumnItemKey(columnId: 1, itemId: 10): '003'};
+    expect(plan.draftValues, expected);
+    expect(plan.persistenceValues, expected);
   });
 }
 

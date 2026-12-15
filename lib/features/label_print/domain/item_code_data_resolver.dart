@@ -70,6 +70,8 @@ class ItemCodeColumnSpec {
   final String barcodeTextTemplate;
   final QRTextAlignment qrTextAlignment;
 
+  bool get supportsQrCaption => createType.supportsQrCaption;
+
   bool get hasBarcodeTextTemplate =>
       typeCode == TColumnType.TYPE_BARCODE && barcodeTextTemplate.isNotEmpty;
 
@@ -371,7 +373,9 @@ class ItemCodeDataResolver {
         : displayText,
     barcodeFormatId: formatId,
     barcodeFormatLabel: _formatLabel(formatId),
-    showText: _isQrColumn(column) ? column.showQrText : column.showBarcodeText,
+    showText: _isQrColumn(column)
+        ? column.supportsQrCaption && column.showQrText
+        : column.showBarcodeText,
     warning: warning,
     error: error,
   );
@@ -404,10 +408,11 @@ class ItemCodeDataResolver {
         data: _natriumUrl(column.natriumJoinString),
         text: _natriumUrl(column.natriumJoinString),
       ),
-      QRCodeCreateType.BARCODE_TEXT_LINK => (
+      QRCodeCreateType.BARCODE_TEXT_LINK when !_isQrColumn(column) => (
         data: _replaceTokens(column.userDefineData),
         text: _replaceTokens(column.userDefineData),
       ),
+      QRCodeCreateType.BARCODE_TEXT_LINK ||
       QRCodeCreateType.QRCODE_TYPE_PLAIN_TEXT => (data: raw, text: raw),
     };
   }
@@ -484,7 +489,12 @@ Map<String, Object?> itemCodeBarcodeMetadata(
     next.remove('barcodeDisplayText');
   }
   if (_isQrColumn(result.column)) {
-    next['barcodeCaptionAlignment'] = result.column.qrTextAlignment.textAlign.name;
+    next['barcodeCaptionAlignment'] =
+        next['barcodeCaptionAlignmentOverride'] ??
+        (result.column.supportsQrCaption
+            ? result.column.qrTextAlignment.textAlign.name
+            : 'center');
+    if (!result.column.supportsQrCaption) next['barcodeShowText'] = false;
   }
   if (!preserveTemplateBarcodeFormat) {
     next

@@ -91,7 +91,7 @@ List<Map<String, Object?>> buildLabelPrintHistoryParents({
       final order = left.order.compareTo(right.order);
       return order != 0 ? order : left.columnId.compareTo(right.columnId);
     });
-  final hasAutoIncrement = orderedColumns.any((column) => column.autoInc);
+  final hasAutoIncrement = orderedColumns.any((column) => column.effectiveAutoInc);
   final parentUnits = <({LabelPrintUnit unit, int printCount})>[];
   if (hasAutoIncrement) {
     for (final unit in acceptedUnits) {
@@ -189,7 +189,7 @@ Map<ColumnItemKey, String> buildAcceptedAutoIncrementValues({
   }
   final updates = <ColumnItemKey, String>{};
   for (final column in columns) {
-    if (!column.autoInc || includeColumn?.call(column) == false) continue;
+    if (!column.effectiveAutoInc || includeColumn?.call(column) == false) continue;
     for (final entry in maxCopyIndexByItem.entries) {
       final key = ColumnItemKey(columnId: column.columnId, itemId: entry.key);
       final original = columnContents[key]?.dataString ?? '';

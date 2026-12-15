@@ -2181,8 +2181,7 @@ class _PropertyFields extends StatelessWidget {
             ),
             height: 36,
           ),
-          _check('사용자 정의 data', column.useUserDefineQRData, (value) => onChanged(column.copyWith(useUserDefineQRData: value))),
-          if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE)
+          if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE) ...[
             _BasicTextTemplateField(
               value: column.userDefineQRData,
               keywords: textKeywords,
@@ -2196,32 +2195,37 @@ class _PropertyFields extends StatelessWidget {
               resolveBarcode: _resolveBarcodePreview,
               previewItems: barcodePreviewItems,
               previewRenderer: barcodePreviewRenderer,
-            )
-          else
-            _text('QR data', column.userDefineQRData, (value) => onChanged(column.copyWith(userDefineQRData: value))),
-          if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_USER_DEFINE)
-            _barcodeCaptionField(isQr: true)
-          else
-            _text('하단 text', column.userDefineQRText, (value) => onChanged(column.copyWith(userDefineQRText: value))),
-          _text('나트륨 조합', column.natriumJoinString, (value) => onChanged(column.copyWith(natriumJoinString: value))),
-          _integer('Pixel size', column.pixelSize, (value) => onChanged(column.copyWith(pixelSize: value))),
-          _integer('Scale', column.qrCodeScalePercent, (value) => onChanged(column.copyWith(qrCodeScalePercent: value))),
-          _check('하단 text 표시', column.showQRCodeText, (value) => onChanged(column.copyWith(showQRCodeText: value))),
-          _field(
-            _DialogDropdown<QRTextAlignment>(
-              label: '정렬',
-              value: column.qrTextAlignment,
-              entries: [
-                for (final value in QRTextAlignment.values)
-                  DropdownMenuEntry(value: value, label: value.name),
-              ],
-              onChanged: enabled ? (value) { if (value != null) onChanged(column.copyWith(qrTextAlignment: value)); } : null,
             ),
-            height: 36,
-          ),
-          _text('글꼴', column.qrTextFontName, (value) => onChanged(column.copyWith(qrTextFontName: value))),
-          _integer('글꼴 크기', column.qrTextFontSize, (value) => onChanged(column.copyWith(qrTextFontSize: value))),
-          ..._autoFields(),
+            _barcodeCaptionField(isQr: true),
+          ],
+          if (column.qrCodeCreateType == QRCodeCreateType.QRCODE_TYPE_NATRIUM)
+            _text('나트륨 조합', column.natriumJoinString, (value) => onChanged(column.copyWith(natriumJoinString: value))),
+          if (column.qrCodeCreateType.supportsQrCaption) ...[
+            _check('하단 text 표시', column.showQRCodeText, (value) => onChanged(column.copyWith(showQRCodeText: value))),
+            _field(
+              _DialogDropdown<QRTextAlignment>(
+                label: '정렬',
+                value: column.qrTextAlignment,
+                entries: [
+                  for (final value in QRTextAlignment.values)
+                    DropdownMenuEntry(value: value, label: value.label),
+                ],
+                onChanged: enabled ? (value) { if (value != null) onChanged(column.copyWith(qrTextAlignment: value)); } : null,
+              ),
+              height: 36,
+            ),
+            _field(
+              _QrTextFontField(
+                value: column.qrTextFontName,
+                onChanged: enabled
+                    ? (value) => onChanged(column.copyWith(qrTextFontName: value))
+                    : null,
+              ),
+              height: 36,
+            ),
+            _integer('텍스트 크기', column.qrTextFontSize, (value) => onChanged(column.copyWith(qrTextFontSize: value))),
+          ],
+          if (column.qrCodeCreateType.supportsQrAutoIncrement) ..._autoFields(),
         ];
       case TColumnType.TYPE_GS1_AI:
         return [
@@ -2668,6 +2672,51 @@ class _DateRangeFieldsState extends State<_DateRangeFields> {
   }
 }
 
+class _QrTextFontField extends StatefulWidget {
+  const _QrTextFontField({required this.value, required this.onChanged});
+
+  final String value;
+  final ValueChanged<String>? onChanged;
+
+  @override
+  State<_QrTextFontField> createState() => _QrTextFontFieldState();
+}
+
+class _QrTextFontFieldState extends State<_QrTextFontField> {
+  late final _fonts = FortuneSystemFonts.loadFontFamilies();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<String>>(
+    future: _fonts,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        RegressionDebugLog.event('labelColumnQrFont', 'loadFailed',
+          fields: {'error': snapshot.error.runtimeType});
+      }
+      final current = widget.value.trim();
+      final fonts = {
+        if (current.isNotEmpty) current,
+        ...?snapshot.data,
+        if (snapshot.data?.isNotEmpty != true) ...fortuneFontArray,
+      };
+      return _DialogDropdown<String>(
+        key: const Key('label-column-qr-font'),
+        label: '텍스트 글꼴',
+        value: current,
+        menuHeight: 240,
+        searchable: true,
+        entries: [
+          const DropdownMenuEntry(value: '', label: '기본 글꼴'),
+          for (final font in fonts) DropdownMenuEntry(value: font, label: font),
+        ],
+        onChanged: widget.onChanged == null ? null : (font) {
+          if (font != null) widget.onChanged!(font);
+        },
+      );
+    },
+  );
+}
+
 class _DialogDropdown<T> extends StatelessWidget {
   const _DialogDropdown({
     super.key,
@@ -2677,6 +2726,7 @@ class _DialogDropdown<T> extends StatelessWidget {
     required this.onChanged,
     this.compact = false,
     this.menuHeight,
+    this.searchable = false,
   });
 
   final String? label;
@@ -2685,6 +2735,7 @@ class _DialogDropdown<T> extends StatelessWidget {
   final ValueChanged<T?>? onChanged;
   final bool compact;
   final double? menuHeight;
+  final bool searchable;
 
   @override
   Widget build(BuildContext context) {
@@ -2738,9 +2789,9 @@ class _DialogDropdown<T> extends StatelessWidget {
             ),
         ],
         enabled: onChanged != null,
-        enableFilter: false,
-        enableSearch: false,
-        requestFocusOnTap: false,
+        enableFilter: searchable,
+        enableSearch: searchable,
+        requestFocusOnTap: searchable,
         trailingIcon: _dropdownIcon(compact),
         selectedTrailingIcon: _dropdownIcon(compact),
         inputDecorationTheme: InputDecorationTheme(

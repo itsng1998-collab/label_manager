@@ -133,6 +133,8 @@ List<FortuneObjectConnectionOption> commonLabelBarcodeObjectOptionsFromColumns(
     final name = column.columnName.trim().isEmpty
         ? keyword
         : column.columnName.trim();
+    final isQr = typeCode == TColumnType.TYPE_QR_CODE;
+    final usesQrCaption = isQr && column.qrCodeCreateType.supportsQrCaption;
     result.add(
       FortuneObjectConnectionOption(
         value: objectId,
@@ -140,12 +142,18 @@ List<FortuneObjectConnectionOption> commonLabelBarcodeObjectOptionsFromColumns(
         formatId: formatId,
         formatLabel: formatLabel ?? formatId,
         isGs1: typeCode == TColumnType.TYPE_GS1_BARCODE,
-        showHumanReadableText: typeCode == TColumnType.TYPE_QR_CODE
-            ? column.showQRCodeText
+        showHumanReadableText: isQr
+            ? usesQrCaption && column.showQRCodeText
             : column.showBarcodeNum,
-        captionAlignment: typeCode == TColumnType.TYPE_QR_CODE
+        captionAlignment: usesQrCaption
             ? column.qrTextAlignment.textAlign
             : TextAlign.center,
+        humanReadableFontFamily: usesQrCaption && column.qrTextFontName.trim().isNotEmpty
+            ? column.qrTextFontName.trim()
+            : null,
+        humanReadableFontSize: usesQrCaption && column.qrTextFontSize > 0
+            ? column.qrTextFontSize.toDouble()
+            : null,
         humanReadableText: switch (typeCode) {
           TColumnType.TYPE_BARCODE when column.userDefineQRText.trim().isNotEmpty =>
             column.userDefineQRText,

@@ -777,7 +777,7 @@ String _propertySnapshotIdentity(FortuneObjectSelectionSnapshot snapshot) {
   final image = snapshot.activeImage;
   if (image != null) {
     final fields = image.extraFields;
-    return '${snapshot.sheetId}|${image.id}|${image.src}|${image.left}|${image.top}|${image.width}|${image.height}|${fields['rotation']}|${fields[fortuneImageObjectIdExtraKey]}|${fields[fortuneBarcodeObjectIdExtraKey]}|${fields['barcodeText']}|${fields['barcodeFormatId']}|${fields['barcodeFormatLabel']}|${fields['barcodeModuleScale']}|${fields['barcodeBarHeight']}|${fields['barcodeLeadingText']}|${fields['barcodeTrailingText']}|${fields['barcodeShowText']}|${fields['barcodeHumanReadableFontFamily']}|${fields['barcodeHumanReadableFontSize']}|${fields['preserveTemplateBarcodeFormat']}|${fields['barcodeAspectLocked']}|${fields['barcodeCaptionGap']}|${fields['barcodeCaptionAbove']}';
+    return '${snapshot.sheetId}|${image.id}|${image.src}|${image.left}|${image.top}|${image.width}|${image.height}|${fields['rotation']}|${fields[fortuneImageObjectIdExtraKey]}|${fields[fortuneBarcodeObjectIdExtraKey]}|${fields['barcodeText']}|${fields['barcodeFormatId']}|${fields['barcodeFormatLabel']}|${fields['barcodeModuleScale']}|${fields['barcodeBarHeight']}|${fields['barcodeLeadingText']}|${fields['barcodeTrailingText']}|${fields['barcodeShowText']}|${fields['barcodeHumanReadableFontFamily']}|${fields['barcodeHumanReadableFontSize']}|${fields['preserveTemplateBarcodeFormat']}|${fields['barcodeAspectLocked']}|${fields['barcodeCaptionGap']}|${fields['barcodeCaptionAbove']}|${fields['barcodeCaptionAlignment']}|${fields['barcodeCaptionAlignmentOverride']}';
   }
   final line = snapshot.activeLine;
   if (line != null) {
@@ -1181,6 +1181,12 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
         _setField('trailingText', extra['barcodeTrailingText'] ?? '');
         _setField('fontFamily', extra['barcodeHumanReadableFontFamily'] ?? '');
         _setField('fontSize', extra['barcodeHumanReadableFontSize'] ?? 14.0);
+        final alignments = TextAlign.values.asNameMap();
+        final captionAlignment = alignments[extra['barcodeCaptionAlignmentOverride']] ??
+            _barcodeConnectionOption(_fields['connectionId']!.text)?.captionAlignment ??
+            alignments[extra['barcodeCaptionAlignment']] ??
+            TextAlign.center;
+        _setField('captionAlignment', captionAlignment.name);
         _setGeometryField('captionGap', _imageNumber(image, 'barcodeCaptionGap') ?? 0);
         _setField('captionPosition', extra['barcodeCaptionAbove'] == true ? 'above' : 'below');
         _barcodeShowText = extra['barcodeShowText'] == true;
@@ -1387,6 +1393,14 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
           return false;
         }
         final linkedOption = _barcodeConnectionOption(connectionId);
+        final captionAlignmentName = _fields['captionAlignment']!.text;
+        final comparisonAlignment = connectionId == _initialFieldText['connectionId']
+            ? _initialFieldText['captionAlignment']
+            : linkedOption?.captionAlignment.name;
+        final alignmentOverride = isTwoDimensional &&
+                captionAlignmentName != comparisonAlignment
+            ? TextAlign.values.asNameMap()[captionAlignmentName]
+            : null;
         final excluded = linkedOption?.excludedFormatIds ?? const <String>{};
         if (excluded.contains(formatId)) {
           setState(() => _error = '연결 항목에서 지원하는 바코드 형식을 선택하세요.');
@@ -1416,6 +1430,7 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
           captionAbove: isTwoDimensional
               ? _fields['captionPosition']?.text == 'above'
               : null,
+          captionAlignmentOverride: alignmentOverride,
           connectionId: connectionId,
         );
         _completePropertyDraft();
@@ -1502,6 +1517,7 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
     required double fontSize,
     required double? captionGap,
     required bool? captionAbove,
+    required TextAlign? captionAlignmentOverride,
     required String connectionId,
   }) async {
     if (_barcodeRenderPending) {
@@ -1538,6 +1554,7 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
       humanReadableFontSize: fontSize,
       captionGap: captionGap,
       captionAbove: captionAbove,
+      captionAlignmentOverride: captionAlignmentOverride,
       connectionId: connectionId,
       preserveTemplateFormat: _barcodePreserveTemplateFormat,
       aspectLocked: _imageAspectLocked,
@@ -1734,6 +1751,24 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
                   }
                 : null,
           ),
+          if (fortuneBarcodeIsTwoDimensional(_fields['barcodeFormatId']?.text))
+            DropdownButtonFormField<String>(
+              key: const ValueKey('fortune-object-property-captionAlignment'),
+              initialValue: _fields['captionAlignment']!.text,
+              decoration: const InputDecoration(labelText: '정렬', isDense: true),
+              items: const [
+                DropdownMenuItem(value: 'left', child: Text('왼쪽')),
+                DropdownMenuItem(value: 'center', child: Text('가운데')),
+                DropdownMenuItem(value: 'right', child: Text('오른쪽')),
+              ],
+              onChanged: canMutate
+                  ? (value) {
+                      if (value == null) return;
+                      _fields['captionAlignment']!.text = value;
+                      _markPropertyDraft();
+                    }
+                  : null,
+            ),
           _barcodeFontField(),
           _field('텍스트 크기', 'fontSize'),
           if (fortuneBarcodeIsTwoDimensional(_fields['barcodeFormatId']?.text)) ...[
@@ -2033,6 +2068,7 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
         _fields['barcodeText']!.text = fortuneBarcodePlaceholderText(formatId);
       }
       _barcodeShowText = option.showHumanReadableText ?? false;
+      _fields['captionAlignment']!.text = option.captionAlignment.name;
     }
     _fields['connectionId']!.text = connectionId;
     _markPropertyDraft();

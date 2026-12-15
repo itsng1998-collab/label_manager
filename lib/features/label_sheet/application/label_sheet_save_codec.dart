@@ -215,6 +215,7 @@ const Set<String> _supportedImageKeys = {
   'barcodeHumanReadableFontFamily',
   'barcodeHumanReadableFontSize',
   'barcodeCaptionAlignment',
+  'barcodeCaptionAlignmentOverride',
   'barcodeCaptionGap',
   'barcodeCaptionAbove',
   'preserveTemplateBarcodeFormat',

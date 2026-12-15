@@ -170,7 +170,7 @@ Map<int, String> projectLabelPrintColumnValues({
             columnValue: baseline,
             referenceAt: referenceAt,
           );
-    if (column.autoInc) {
+    if (column.effectiveAutoInc) {
       value = projectLabelAutoIncrement(
         original: baseline(column.columnId),
         copyIndex: copyIndex,
