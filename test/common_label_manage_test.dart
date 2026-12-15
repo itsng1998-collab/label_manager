@@ -567,6 +567,16 @@ void main() {
     expect(options.single.showHumanReadableText, isTrue);
   });
 
+  test('2D connections use the QR text setting rather than the 1D flag', () {
+    final options = commonLabelBarcodeObjectOptionsFromColumns([
+      _storedColumn('QR_ON', typeCode: TColumnType.TYPE_QR_CODE)
+          .copyWith(showQRCodeText: true),
+      _storedColumn('QR_OFF', typeCode: TColumnType.TYPE_QR_CODE, showBarcodeNum: true),
+    ]);
+
+    expect(options.map((option) => option.showHumanReadableText), [true, false]);
+  });
+
   test('image connection options include image columns only', () {
     final options = commonLabelImageObjectOptionsFromColumns([
       _storedColumn(

@@ -238,6 +238,19 @@ class FortuneObjectConnectionOption {
   final bool isGs1;
 }
 
+String fortuneBarcodePlaceholderText(String? formatId) {
+  final normalized = formatId?.trim().toLowerCase() ?? '';
+  if (normalized.contains('qr') || normalized.contains('matrix')) {
+    return 'ITEM';
+  }
+  return switch (normalized) {
+    'ean8' => '1234567',
+    'upca' => '12345678901',
+    'upce' => '0123456',
+    _ => '123456789012',
+  };
+}
+
 String fortuneFilterBarcodeInput(String formatId, String input) {
   final normalizedFormat = formatId.toLowerCase().replaceAll(
     RegExp('[^a-z0-9]'),
@@ -25243,14 +25256,6 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
     return formats[indexFallback];
   }
 
-  String _barcodePlaceholderText(String? formatId) {
-    final normalized = formatId?.trim().toLowerCase() ?? '';
-    if (normalized.contains('qr') || normalized.contains('matrix')) {
-      return 'ITEM';
-    }
-    return '123456789012';
-  }
-
   int _barcodeFormatIndexForId(String id) {
     final formats = _effectiveBarcodeFormats;
     final index = formats.indexWhere((format) => format.id == id);
@@ -25703,7 +25708,7 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
         _barcodeObjectConnectionMode == FortuneObjectConnectionMode.legacy;
     final text = linkedOption == null
         ? _barcodeTextController.text.trim()
-        : _barcodePlaceholderText(linkedOption.formatId);
+        : fortuneBarcodePlaceholderText(linkedOption.formatId);
     final objectId = _barcodeObjectIdController.text.trim();
     final widthValue = double.tryParse(_barcodeWidthController.text.trim());
     final heightValue = double.tryParse(_barcodeHeightController.text.trim());
@@ -28180,7 +28185,12 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
       'barcodeGs1': isGs1,
       'barcodeFormatLabel':
           format?.label ??
-          source.extraFields['barcodeFormatLabel'] ??
+          (linkedOption?.formatId == formatId.trim()
+              ? linkedOption?.formatLabel
+              : null) ??
+          (source.extraFields['barcodeFormatId'] == formatId.trim()
+              ? source.extraFields['barcodeFormatLabel']
+              : null) ??
           formatId.trim(),
       'originWidth': result.pixelWidth ?? imageWidth,
       'originHeight': result.pixelHeight ?? imageHeight,
@@ -28201,6 +28211,10 @@ class _FortuneSheetCanvasState extends State<FortuneSheetCanvas> {
           (result.bodyHeight ?? result.pixelHeight ?? imageHeight).toDouble(),
       fortuneBarcodeIdLabelPrintExcludedExtraKey: true,
     };
+    if (connectionId.trim() !=
+        (source.extraFields[fortuneBarcodeObjectIdExtraKey] ?? '')) {
+      extraFields.remove('barcodeDisplayText');
+    }
     if (connectionId.trim().isEmpty) {
       extraFields.remove(fortuneBarcodeObjectIdExtraKey);
     } else {

@@ -1252,10 +1252,9 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
     _fields[name] = TextEditingController(text: text);
   }
 
-  bool _fieldsMatchInitialText({bool ignoreConnection = false}) {
+  bool _fieldsMatchInitialText() {
     if (!_fields.entries.every(
-      (entry) => ignoreConnection && entry.key == 'connectionId' ||
-          _initialFieldText[entry.key] == entry.value.text,
+      (entry) => _initialFieldText[entry.key] == entry.value.text,
     )) {
       return false;
     }
@@ -1267,7 +1266,12 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
         _barcodeShowText == (extra['barcodeShowText'] == true);
   }
 
-  double? _number(String name, {bool geometry = false}) {
+  double? _number(String name, {bool geometry = false, double? unchangedValue}) {
+    // Keep exact stored values when the displayed field has been rounded.
+    if (unchangedValue != null &&
+        _fields[name]?.text == _initialFieldText[name]) {
+      return unchangedValue;
+    }
     final value = double.tryParse(_fields[name]?.text.trim() ?? '');
     if (value == null || !value.isFinite) {
       return null;
@@ -1319,17 +1323,30 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
     final line = widget.snapshot.activeLine;
     final shape = widget.snapshot.activeShape;
     if (image != null) {
-      final left = _number('left', geometry: true);
-      final top = _number('top', geometry: true);
-      var width = _number('width', geometry: true);
-      var height = _number('height', geometry: true);
-      final rotation = _number('rotation');
+      final barcode =
+          widget.snapshot.activeKey!.kind == FortuneSheetObjectKind.barcode;
+      final left = _number(
+        'left', geometry: true, unchangedValue: barcode ? image.left : null,
+      );
+      final top = _number(
+        'top', geometry: true, unchangedValue: barcode ? image.top : null,
+      );
+      var width = _number(
+        'width', geometry: true, unchangedValue: barcode ? image.width : null,
+      );
+      var height = _number(
+        'height', geometry: true, unchangedValue: barcode ? image.height : null,
+      );
+      final rotation = _number(
+        'rotation', unchangedValue: barcode ? _imageRotation(image) : null,
+      );
       if ([left, top, width, height, rotation].contains(null)) {
         setState(() => _error = '유효한 이미지 값을 입력하세요.');
         return false;
       }
       final aspectRatio = _imageAspectRatio;
-      if (_imageAspectLocked && aspectRatio != null) {
+      if (_imageAspectLocked && aspectRatio != null &&
+          (!barcode || width != image.width || height != image.height)) {
         if (_lastImageSizeField == 'width') {
           height = width! / aspectRatio;
         } else if (_lastImageSizeField == 'height') {
@@ -1347,38 +1364,22 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
         setState(() => _error = '연결을 해제하려면 이미지 파일을 선택하세요.');
         return false;
       }
-      if (widget.snapshot.activeKey!.kind == FortuneSheetObjectKind.barcode) {
-        final moduleScale = _number('moduleScale');
-        final barHeight = _number('barHeight', geometry: true);
-        final fontSize = _number('fontSize');
+      if (barcode) {
+        final moduleScale = _number('moduleScale',
+          unchangedValue: _imageNumber(image, 'barcodeModuleScale'));
+        final barHeight = _number('barHeight', geometry: true,
+          unchangedValue: fortuneBarcodeBarHeightInLogicalPixels(
+            image, geometryUsesMillimeters: widget.snapshot.geometryUsesMillimeters,
+          ));
+        final fontSize = _number('fontSize',
+          unchangedValue: _imageNumber(image, 'barcodeHumanReadableFontSize'));
         final text = _fields['barcodeText']?.text ?? '';
         final formatId = _fields['barcodeFormatId']?.text ?? '';
-        final linkedOption = widget.barcodeObjectOptions
-            .where((option) => option.value.toLowerCase() == connectionId.toLowerCase())
-            .firstOrNull;
+        final linkedOption = _barcodeConnectionOption(connectionId);
         final excluded = linkedOption?.excludedFormatIds ?? const <String>{};
         if (excluded.contains(formatId)) {
           setState(() => _error = '연결 항목에서 지원하는 바코드 형식을 선택하세요.');
           return false;
-        }
-        final isGs1 = connectionId.isNotEmpty &&
-            (linkedOption?.isGs1 ??
-              (image.extraFields[fortuneBarcodeObjectIdExtraKey] == connectionId &&
-               image.extraFields['barcodeGs1'] == true));
-        if (_fieldsMatchInitialText(ignoreConnection: true) &&
-            isGs1 == (image.extraFields['barcodeGs1'] == true)) {
-          if (forCommand) return false;
-          if (!widget.controller.wouldUpdateSelectedImage(
-            connectionId: connectionId,
-          )) {
-            setState(() => _error = '연결 ID를 적용할 수 없습니다.');
-            return false;
-          }
-          widget.controller.updateSelectedImage(connectionId: connectionId);
-          widget.onBarcodeDraftRemoved();
-          _completePropertyDraft();
-          setState(() => _error = null);
-          return true;
         }
         if (moduleScale == null ||
             barHeight == null ||
@@ -1609,8 +1610,6 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
     final line = widget.snapshot.activeLine;
     final shape = widget.snapshot.activeShape;
     final canMutate = widget.controller.objectMutationEnabled;
-    final linkedBarcode = widget.barcodeObjectOptions.where((option) =>
-      option.value.toLowerCase() == _fields['connectionId']?.text.trim().toLowerCase()).firstOrNull;
     if (image == null && line == null && shape == null) {
       return const SizedBox.shrink();
     }
@@ -1699,8 +1698,7 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
             ],
           ),
           _field('모듈 배율', 'moduleScale', enabled:
-              fortuneBarcodeIsTwoDimensional(_fields['barcodeFormatId']?.text) &&
-              (linkedBarcode == null || fortuneBarcodeIsTwoDimensional(linkedBarcode.formatId))),
+              fortuneBarcodeIsTwoDimensional(_fields['barcodeFormatId']?.text)),
           _field('바 높이', 'barHeight', suffix: unit),
           _field('앞쪽 텍스트', 'leadingText'),
           _field('뒤쪽 텍스트', 'trailingText'),
@@ -1853,20 +1851,20 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
 
   Widget _barcodeFormatField() {
     final currentFormatId = _fields['barcodeFormatId']?.text ?? '';
-    final connection = _fields['connectionId']?.text.trim().toLowerCase();
-    final excluded = widget.barcodeObjectOptions
-        .where((option) => option.value.toLowerCase() == connection)
-        .firstOrNull?.excludedFormatIds ?? const <String>{};
+    final linkedOption = _barcodeConnectionOption(_fields['connectionId']!.text);
+    final excluded = linkedOption?.excludedFormatIds ?? const <String>{};
     final formats = [
       for (final format in widget.barcodeFormats)
         if (!excluded.contains(format.id)) format,
     ];
     if (currentFormatId.isNotEmpty &&
         !formats.any((format) => format.id == currentFormatId)) {
-      final metadataLabel = widget.snapshot.activeImage
-          ?.extraFields['barcodeFormatLabel']
-          ?.toString()
-          .trim();
+      final extra = widget.snapshot.activeImage!.extraFields;
+      final metadataLabel = linkedOption?.formatId == currentFormatId
+          ? linkedOption?.formatLabel
+          : extra['barcodeFormatId'] == currentFormatId
+              ? extra['barcodeFormatLabel']?.toString()
+              : null;
       if (!excluded.contains(currentFormatId)) {
         formats.add(
         FortuneBarcodeFormatOption(
@@ -1959,11 +1957,16 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
       formatController.text = formatId;
     }
     if (dataController != null) {
-      final formatter = FortuneBarcodeInputFormatter(formatId);
-      dataController.value = formatter.formatEditUpdate(
-        dataController.value,
-        dataController.value,
-      );
+      if (_barcodeConnectionOption(_fields['connectionId']!.text) != null &&
+          dataController.text == fortuneBarcodePlaceholderText(previousFormatId)) {
+        dataController.text = fortuneBarcodePlaceholderText(formatId);
+      } else {
+        final formatter = FortuneBarcodeInputFormatter(formatId);
+        dataController.value = formatter.formatEditUpdate(
+          dataController.value,
+          dataController.value,
+        );
+      }
     }
     debugPrint(
       '[fortune-object-barcode-format-debug-v1] event=changed '
@@ -1974,6 +1977,28 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
       'dataLength=$previousDataLength->${dataController?.text.length ?? 0}',
     );
     setState(() {});
+  }
+
+  FortuneObjectConnectionOption? _barcodeConnectionOption(String value) {
+    final normalized = value.trim().toLowerCase();
+    return widget.barcodeObjectOptions
+        .where((option) => option.value.trim().toLowerCase() == normalized)
+        .firstOrNull;
+  }
+
+  void _handleBarcodeConnectionChanged(String connectionId) {
+    final option = _barcodeConnectionOption(connectionId);
+    if (option != null) {
+      final formatId = option.formatId?.trim() ?? '';
+      if (formatId.isNotEmpty) {
+        _fields['barcodeFormatId']!.text = _matchingBarcodeFormatId(formatId) ?? formatId;
+        _fields['barcodeText']!.text = fortuneBarcodePlaceholderText(formatId);
+      }
+      _barcodeShowText = option.showHumanReadableText ?? false;
+    }
+    _fields['connectionId']!.text = connectionId;
+    _markPropertyDraft();
+    setState(() => _error = null);
   }
 
   Widget _connectionField() {
@@ -2010,8 +2035,12 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
           .toList(growable: false),
       onChanged: widget.controller.objectMutationEnabled
           ? (value) {
-              _fields['connectionId']!.text = value ?? '';
-              setState(() => _error = null);
+              if (barcode) {
+                _handleBarcodeConnectionChanged(value ?? '');
+              } else {
+                _fields['connectionId']!.text = value ?? '';
+                setState(() => _error = null);
+              }
             }
           : null,
     );
@@ -2059,11 +2088,13 @@ class _ObjectPropertyEditorState extends State<_ObjectPropertyEditor> {
     return degrees < 0 ? degrees + 360 : degrees;
   }
 
-  double _imageRotation(FortuneImage image) {
-    final raw = image.extraFields['rotation'];
+  double? _imageNumber(FortuneImage image, String key) {
+    final raw = image.extraFields[key];
     final value = raw is num ? raw.toDouble() : double.tryParse('$raw');
-    return value != null && value.isFinite ? value : 0;
+    return value != null && value.isFinite ? value : null;
   }
+
+  double _imageRotation(FortuneImage image) => _imageNumber(image, 'rotation') ?? 0;
 }
 
 class _ReadOnlyProperty extends StatelessWidget {

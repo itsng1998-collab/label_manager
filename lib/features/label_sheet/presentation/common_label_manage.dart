@@ -140,7 +140,9 @@ List<FortuneObjectConnectionOption> commonLabelBarcodeObjectOptionsFromColumns(
         formatId: formatId,
         formatLabel: formatLabel ?? formatId,
         isGs1: typeCode == TColumnType.TYPE_GS1_BARCODE,
-        showHumanReadableText: column.showBarcodeNum,
+        showHumanReadableText: typeCode == TColumnType.TYPE_QR_CODE
+            ? column.showQRCodeText
+            : column.showBarcodeNum,
         excludedFormatIds: typeCode == TColumnType.TYPE_GS1_BARCODE
             ? {
                 for (final format in labelSheetBarcodeFormats)

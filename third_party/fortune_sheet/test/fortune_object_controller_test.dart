@@ -165,17 +165,21 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('barcode property links literal to 2D keyword without renderer and restores saved connection', (tester) async {
+  testWidgets('barcode property regenerates on relink and unlink, preserving object settings', (tester) async {
     final controller = FortuneSheetController();
-    var renderCalls = 0;
+    final requests = <FortuneBarcodeRequest>[];
+    const regenerated =
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j1ioAAAAASUVORK5CYII=';
     const formats = [
       FortuneBarcodeFormatOption(id: 'code128', label: 'Code128'),
       FortuneBarcodeFormatOption(id: 'qrCode', label: 'QR'),
+      FortuneBarcodeFormatOption(id: 'ean8', label: 'EAN8'),
     ];
     const connections = [
       FortuneObjectConnectionOption(
         value: '#2DBARCODE', label: '2D 바코드 (#2DBARCODE)',
         formatId: 'qrCode', formatLabel: 'QR',
+        showHumanReadableText: true,
       ),
     ];
     final workbook = FortuneWorkbook(
@@ -183,10 +187,15 @@ void main() {
       sheets: [
         FortuneSheet(id: 's1', name: 'Sheet1', images: const [
           FortuneImage(id: 'literal', src: 'data:image/png;base64,$_testPngBase64',
-            left: 20, top: 20, width: 120, height: 60,
+            left: 20.12345, top: 20.54321, width: 120.12345, height: 60.54321,
             extraFields: {
               'fortuneBarcode': true, 'barcodeText': '1234',
               'barcodeFormatId': 'code128', 'barcodeBarHeight': 10,
+              'rotation': 15.12345, 'barcodeAspectLocked': false,
+              'barcodeLeadingText': '[', 'barcodeTrailingText': ']',
+              'barcodeModuleScale': 2.12345,
+              'barcodeHumanReadableFontFamily': 'Arial',
+              'barcodeHumanReadableFontSize': 12.12345,
             }),
         ]),
       ],
@@ -196,9 +205,9 @@ void main() {
         SizedBox(width: 500, height: 700, child: FortuneSheetCanvas(
           workbook: workbook, controller: controller,
           barcodeFormats: formats, barcodeObjectOptions: connections,
-          barcodeRenderer: (_) async {
-            renderCalls++;
-            return null;
+          barcodeRenderer: (request) async {
+            requests.add(request);
+            return FortuneBarcodeRenderResult(bytes: base64Decode(regenerated));
           },
         )),
         SizedBox(width: 300, height: 700, child: FortuneObjectLayerPanel(
@@ -216,14 +225,35 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('2D 바코드 (#2DBARCODE)').last);
     await tester.pumpAndSettle();
+    final format = find.byKey(const ValueKey('fortune-object-property-barcodeFormatId'));
+    await revealObjectProperty(tester, format);
+    expect(tester.widget<DropdownButtonFormField<String>>(format).initialValue, 'qrCode');
+    final data = find.byKey(const ValueKey('fortune-object-property-barcodeText'));
+    await revealObjectProperty(tester, data);
+    expect(tester.widget<TextField>(data).controller!.text, 'ITEM');
+    expect(requests, isEmpty);
     final apply = find.byKey(const ValueKey('fortune-object-property-apply'));
     await revealObjectProperty(tester, apply);
     tester.widget<FilledButton>(apply).onPressed!();
     await tester.pumpAndSettle();
     final saved = fortuneSheetPainter(tester).workbook;
-    expect(renderCalls, 0);
-    expect(saved.activeSheet.images.single.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
-    expect(saved.activeSheet.images.single.extraFields['barcodeFormatId'], 'code128');
+    final request = requests.single;
+    expect((request.formatId, request.text, request.showHumanReadableText), ('qrCode', 'ITEM', true));
+    final linked = saved.activeSheet.images.single;
+    final original = workbook.activeSheet.images.single;
+    expect(linked.src, 'data:image/png;base64,$regenerated');
+    expect((linked.left, linked.top, linked.width, linked.height),
+      (original.left, original.top, original.width, original.height));
+    for (final field in [
+      'rotation', 'barcodeAspectLocked', 'barcodeLeadingText', 'barcodeTrailingText',
+      'barcodeModuleScale', 'barcodeHumanReadableFontFamily', 'barcodeHumanReadableFontSize',
+    ]) {
+      expect(linked.extraFields[field], original.extraFields[field], reason: field);
+    }
+    expect(linked.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
+    expect(linked.extraFields['barcodeFormatId'], 'qrCode');
+    expect(linked.extraFields['barcodeText'], 'ITEM');
+    expect(linked.extraFields['barcodeShowText'], isTrue);
     final restored = FortuneSheetCodec.workbookFromJson(FortuneSheetCodec.workbookToJson(saved));
     expect(restored.activeSheet.images.single.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
     await tester.tapAt(tester.getTopLeft(find.byType(FortuneSheetCanvas)) + const Offset(300, 400));
@@ -232,13 +262,34 @@ void main() {
     await tester.pump();
     await revealObjectProperty(tester, connection);
     expect(tester.widget<DropdownButtonFormField<String>>(connection).initialValue, '#2DBARCODE');
+    await revealObjectProperty(tester, format);
+    await tester.tap(format);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('EAN8').last);
+    await tester.pumpAndSettle();
+    await revealObjectProperty(tester, apply);
+    tester.widget<FilledButton>(apply).onPressed!();
+    await tester.pumpAndSettle();
+    expect((requests.last.formatId, requests.last.text), ('ean8', '1234567'));
+    expect(controller.objectSelection.activeImage!.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
+    await revealObjectProperty(tester, connection);
+    await tester.tap(connection);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('연결 안함').last);
+    await tester.pumpAndSettle();
+    await revealObjectProperty(tester, apply);
+    tester.widget<FilledButton>(apply).onPressed!();
+    await tester.pumpAndSettle();
+    expect(requests, hasLength(3));
+    expect(requests.last.formatId, 'ean8');
+    expect(controller.objectSelection.activeImage!.extraFields['barcodeFormatId'], 'ean8');
+    expect(controller.objectSelection.activeImage!.extraFields[fortuneBarcodeObjectIdExtraKey], isNull);
     controller.handleUndo();
     await tester.pump();
-    expect(controller.objectSelection.activeImage!.extraFields[fortuneBarcodeObjectIdExtraKey], isNull);
+    expect(controller.objectSelection.activeImage!.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
     controller.handleRedo();
     await tester.pump();
-    expect(controller.objectSelection.activeImage!.extraFields[fortuneBarcodeObjectIdExtraKey], '#2DBARCODE');
-    expect(controller.objectSelection.activeImage!.src, 'data:image/png;base64,$_testPngBase64');
+    expect(controller.objectSelection.activeImage!.extraFields[fortuneBarcodeObjectIdExtraKey], isNull);
   });
 
   testWidgets('GS1 connection changes regenerate the bitmap and survive undo', (

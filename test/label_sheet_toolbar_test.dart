@@ -267,6 +267,20 @@ Offset _floatingResizeGripPoint(WidgetTester tester, String key) {
   return topLeft + local;
 }
 
+String _decodeRenderedBarcode(FortuneImage barcode) {
+  final png = imglib.decodePng(base64Decode(barcode.src.split(',').last))!;
+  final padded = imglib.Image(width: png.width + 40, height: png.height + 40)
+    ..clear(imglib.ColorRgb8(255, 255, 255));
+  imglib.compositeImage(padded, png, dstX: 20, dstY: 20);
+  return zxing.MultiFormatReader().decode(
+    zxing.BinaryBitmap(zxing.HybridBinarizer(zxing.RGBLuminanceSource.orig(
+      padded.width, padded.height,
+      Uint8List.fromList(padded.map((pixel) => pixel.r.toInt()).toList()),
+    ))),
+    const zxing.DecodeHint(tryHarder: true),
+  ).text;
+}
+
 void main() {
   test('linear barcode raw buffer restores native matrix row width', () {
     final data = Uint8List.fromList([
@@ -811,7 +825,8 @@ void main() {
     expect(labelSheetDecodeWorkbookSave(encoded).activeSheet.images.single.extraFields['barcodeText'], 'template');
   });
 
-  test('saved direct and relinked 2D barcodes resolve each item without changing object format', () async {
+  test('saved linked 2D barcodes resolve each item and preserve explicit format overrides', () async {
+    const native = bool.fromEnvironment('BARCODE_HEIGHT_NATIVE');
     final previousColumns = TColumn.datas;
     addTearDown(() => TColumn.datas = previousColumns);
     TColumn.datas = [
@@ -831,6 +846,11 @@ void main() {
         FortuneImage(id: 'relinked', src: 'data:image/png;base64,OLD=',
           left: 10, top: 90, width: 120, height: 60, extraFields: {
             'fortuneBarcode': true, fortuneBarcodeObjectIdExtraKey: '#2DBARCODE',
+            'barcodeFormatId': 'qrCode', 'barcodeText': 'ITEM',
+          }),
+        FortuneImage(id: 'format-override', src: 'data:image/png;base64,OLD=',
+          left: 10, top: 160, width: 120, height: 60, extraFields: {
+            'fortuneBarcode': true, fortuneBarcodeObjectIdExtraKey: '#2DBARCODE',
             'barcodeFormatId': 'code128', 'barcodeText': '1234',
           }),
       ]),
@@ -845,16 +865,20 @@ void main() {
       final rendered = await debugRenderItemOutputPreviewBarcodesForTesting(
         preview, renderer: (request) async {
           requests.add(request);
+          if (native) return labelSheetBarcodeRenderer(request);
           return FortuneBarcodeRenderResult(bytes: Uint8List.fromList([1, 2, 3]));
         },
       );
-      expect(requests.map((request) => request.text), [value, value]);
-      expect(requests.map((request) => request.formatId), ['qrCode', 'code128']);
+      expect(requests.map((request) => request.text), [value, value, value]);
+      expect(requests.map((request) => request.formatId), ['qrCode', 'qrCode', 'code128']);
       expect(rendered.activeSheet.images.every((image) => image.extraFields['itemCodeError'] == null), isTrue);
+      if (native) {
+        expect(rendered.activeSheet.images.map(_decodeRenderedBarcode), [value, value, value]);
+      }
     }
     final restored = labelSheetDecodeWorkbookSave(saved).activeSheet.images;
-    expect(restored.map((image) => image.extraFields[fortuneBarcodeObjectIdExtraKey]), ['#2DBARCODE', '#2DBARCODE']);
-    expect(restored.map((image) => image.extraFields['barcodeText']), ['ITEM', '1234']);
+    expect(restored.map((image) => image.extraFields[fortuneBarcodeObjectIdExtraKey]), ['#2DBARCODE', '#2DBARCODE', '#2DBARCODE']);
+    expect(restored.map((image) => image.extraFields['barcodeText']), ['ITEM', 'ITEM', '1234']);
   });
 
   test('linked barcode scans custom data without raw BARCODE and blocks empty template results', () async {
@@ -922,18 +946,7 @@ void main() {
         expect(renderedImage.src, isNot(image.src));
         expect(renderedImage.extraFields['itemCodeError'], isNull);
         if (native) {
-          final png = imglib.decodePng(base64Decode(renderedImage.src.split(',').last))!;
-          final padded = imglib.Image(width: png.width + 40, height: png.height + 40)
-            ..clear(imglib.ColorRgb8(255, 255, 255));
-          imglib.compositeImage(padded, png, dstX: 20, dstY: 20);
-          final decoded = zxing.MultiFormatReader().decode(
-            zxing.BinaryBitmap(zxing.HybridBinarizer(zxing.RGBLuminanceSource.orig(
-              padded.width, padded.height,
-              Uint8List.fromList(padded.map((pixel) => pixel.r.toInt()).toList()),
-            ))),
-            const zxing.DecodeHint(tryHarder: true),
-          );
-          expect(decoded.text, payload);
+          expect(_decodeRenderedBarcode(renderedImage), payload);
         }
       }
       expect(TColumnContent.get(7, 10)?.dataString, raw);
