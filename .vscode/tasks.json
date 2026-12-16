@@ -30,7 +30,9 @@
         "-File",
         "${workspaceFolder}/tools/prepare_build.ps1",
         "-Target",
-        "Windows"
+        "Windows",
+        "-Configuration",
+        "Debug"
       ],
       "presentation": {
         "reveal": "always",

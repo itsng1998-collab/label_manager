@@ -373,6 +373,13 @@ function Initialize-BuildEnvironment {
     foreach ($configuration in $launch.configurations) {
         Assert-Test ($configuration.preLaunchTask -in $tasks.tasks.label) "launch preflight exists: $($configuration.name)"
     }
+    $windowsDebug = $launch.configurations[0]
+    $debugTask = $tasks.tasks | Where-Object label -eq $windowsDebug.preLaunchTask
+    Assert-Test ($windowsDebug.name -eq 'Flutter (Windows) Debug' -and $windowsDebug.type -eq 'dart' -and
+        $windowsDebug.request -eq 'launch' -and $windowsDebug.deviceId -eq 'windows' -and
+        $windowsDebug.flutterMode -eq 'debug' -and $windowsDebug.cwd -eq '${workspaceFolder}' -and
+        (Test-Path -LiteralPath (Join-Path $root $windowsDebug.program) -PathType Leaf) -and
+        ($debugTask.args -join ' ') -match '-Target Windows -Configuration Debug$') 'first launch configuration starts the Windows Flutter debugger after Debug preflight'
     $windowsRelease = $launch.configurations | Where-Object name -eq 'Flutter (Windows) Release - Build and Run'
     $releaseDir = '${workspaceFolder}\build\windows\x64\runner\Release'
     $releaseTask = $tasks.tasks | Where-Object label -eq $windowsRelease.preLaunchTask

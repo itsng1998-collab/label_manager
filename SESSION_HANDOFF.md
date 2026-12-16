@@ -1,5 +1,8 @@
 # SESSION HANDOFF
 
+## 완료: VS Code Windows Debug 실행 구성 명시 (2.6.6)
+- Windows Debug를 실행 구성 목록 첫 항목으로 배치하고 앱 진입점과 Debug 환경 준비를 명시. Release 실행 및 패키징 경로는 유지. 2.6.5→2.6.6 PATCH(VS Code 실행 설정 수정).
+
 ## 완료: VS Code Windows Release 빌드 후 실행 구성 (2.6.5)
 - `Flutter (Windows) Release - Build and Run` 구성에서 기존 Release 빌드 작업 성공 후 번들의 EXE를 실행. `Ctrl+F5` 사용법과 Microsoft C/C++ 확장 요구사항을 README에 기록. 기본 빌드·패키징 작업은 그대로 유지. 2.6.4→2.6.5 PATCH(VS Code 실행 설정 수정).
 

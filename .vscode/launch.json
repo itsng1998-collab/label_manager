@@ -2,6 +2,16 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Flutter (Windows) Debug",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "cwd": "${workspaceFolder}",
+      "flutterMode": "debug",
+      "deviceId": "windows",
+      "preLaunchTask": "Windows: Ensure Build Tools"
+    },
+    {
       "name": "Flutter (Android) Debug",
       "type": "dart",
       "request": "launch",
@@ -12,14 +22,6 @@
         "ANDROID_HOME": "${workspaceFolder}/.tmp/toolchains/android-sdk",
         "ANDROID_SDK_ROOT": "${workspaceFolder}/.tmp/toolchains/android-sdk"
       }
-    },
-    {
-      "name": "Flutter (Windows) Debug",
-      "type": "dart",
-      "request": "launch",
-      "flutterMode": "debug",
-      "deviceId": "windows",
-      "preLaunchTask": "Windows: Ensure Build Tools"
     },
     {
       "name": "Flutter (Windows) Release - Build and Run",
