@@ -223,7 +223,7 @@ function Initialize-WindowsNuget {
             if (Test-Path -LiteralPath $download) { Remove-Item -LiteralPath $download -Force }
         }
     }
-    Invoke-BuildTool $nuget @('help')
+    Invoke-BuildTool $nuget @('help', '-Verbosity', 'quiet')
     Add-BuildToolPath (Split-Path -Parent $nuget)
     Write-Host "[READY] NuGet: $nuget"
 }

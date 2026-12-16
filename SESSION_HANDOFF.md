@@ -1,5 +1,8 @@
 # SESSION HANDOFF
 
+## 완료: NuGet 준비 로그 간소화 (2.6.7)
+- 공통 Windows 환경 준비에서 NuGet 실행 확인에 `help -Verbosity quiet`를 사용. 설치된 NuGet 6.0.0에서 `[READY]` 한 줄만 출력됨을 확인했고, 실패 중단 포함 환경 검사 95개 통과. 2.6.6→2.6.7 PATCH(로그 변경).
+
 ## 완료: VS Code Windows Debug 실행 구성 명시 (2.6.6)
 - Windows Debug를 실행 구성 목록 첫 항목으로 배치하고 앱 진입점과 Debug 환경 준비를 명시. Release 실행 및 패키징 경로는 유지. 2.6.5→2.6.6 PATCH(VS Code 실행 설정 수정).
 

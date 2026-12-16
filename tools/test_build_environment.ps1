@@ -302,7 +302,8 @@ try {
         }
         function Invoke-BuildTool {
             param($Executable, $Arguments)
-            Assert-Test ($Executable -like '*nuget.exe' -and $Arguments[0] -eq 'help') 'NuGet readiness checks the selected executable'
+            Assert-Test ($Executable -like '*nuget.exe' -and
+                ($Arguments -join ' ') -eq 'help -Verbosity quiet') 'NuGet readiness checks the selected executable without help output'
             $script:nugetChecks++
         }
         function Save-BuildDownload {
