@@ -1,5 +1,8 @@
 # SESSION HANDOFF
 
+## 완료: 자동 커밋 메시지 한글화 규칙 (2.6.3)
+- [SESSION_RULES.md](SESSION_RULES.md)에 자동 커밋의 제목과 본문을 한글로 작성하는 규칙을 추가. 2.6.2→2.6.3 PATCH(문서 규칙 변경, 앱 동작 변경 없음).
+
 ## 완료: 루트 Flutter 의존성 갱신 스크립트 (2.6.2)
 - 루트 전용 [Update-FlutterDependencies.ps1](Update-FlutterDependencies.ps1)에서 outdated → upgrade → clean → get 순서를 실행하고 실패 시 중단. `third_party`는 별도 순회하지 않음.
 - PowerShell 5.1·7에서 두 실행 파일 후보 처리, 실행 순서, 실패 시 중단, 호출 위치 복원을 격리 검증. 실제 의존성 갱신·빌드 정리는 실행하지 않음. 2.6.1→2.6.2 PATCH(개발용 스크립트 추가). 기존 [app.dart](lib/core/app.dart) 변경과 `flutter.ps1` 삭제는 제외.
