@@ -22,6 +22,14 @@
       "preLaunchTask": "Windows: Ensure Build Tools"
     },
     {
+      "name": "Flutter (Windows) Release - Build and Run",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}\\build\\windows\\x64\\runner\\Release\\label_manager.exe",
+      "cwd": "${workspaceFolder}\\build\\windows\\x64\\runner\\Release",
+      "preLaunchTask": "Build: Windows Release"
+    },
+    {
       "name": "Flutter (iOS) Debug",
       "type": "dart",
       "request": "launch",

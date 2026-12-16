@@ -373,6 +373,12 @@ function Initialize-BuildEnvironment {
     foreach ($configuration in $launch.configurations) {
         Assert-Test ($configuration.preLaunchTask -in $tasks.tasks.label) "launch preflight exists: $($configuration.name)"
     }
+    $windowsRelease = $launch.configurations | Where-Object name -eq 'Flutter (Windows) Release - Build and Run'
+    $releaseDir = '${workspaceFolder}\build\windows\x64\runner\Release'
+    $releaseTask = $tasks.tasks | Where-Object label -eq $windowsRelease.preLaunchTask
+    Assert-Test ($windowsRelease.type -eq 'cppvsdbg' -and $windowsRelease.request -eq 'launch' -and
+        $windowsRelease.program -eq "$releaseDir\label_manager.exe" -and $windowsRelease.cwd -eq $releaseDir -and
+        '${workspaceFolder}/build_windows.ps1' -in $releaseTask.args) 'Windows Release launch builds the bundle and starts its executable'
     foreach ($task in $tasks.tasks) {
         $properties = @($task.PSObject.Properties.Name)
         if ($properties -contains 'dependsOn') { Assert-Test ($task.dependsOn -in $tasks.tasks.label) "task dependency exists: $($task.label)" }

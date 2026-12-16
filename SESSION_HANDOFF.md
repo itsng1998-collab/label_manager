@@ -1,5 +1,8 @@
 # SESSION HANDOFF
 
+## 완료: VS Code Windows Release 빌드 후 실행 구성 (2.6.5)
+- `Flutter (Windows) Release - Build and Run` 구성에서 기존 Release 빌드 작업 성공 후 번들의 EXE를 실행. `Ctrl+F5` 사용법과 Microsoft C/C++ 확장 요구사항을 README에 기록. 기본 빌드·패키징 작업은 그대로 유지. 2.6.4→2.6.5 PATCH(VS Code 실행 설정 수정).
+
 ## 완료: Flutter 실행 래퍼 제거 (2.6.4)
 - `flutter.ps1`을 삭제하고 Windows·Android 릴리스 빌드가 공통 환경 준비에서 반환한 Flutter 실행 파일을 직접 사용하도록 변경. 실제 SDK 설치나 앱 빌드는 수행하지 않고 격리 테스트로 검증. 2.6.3→2.6.4 PATCH(빌드 스크립트 정리).
 

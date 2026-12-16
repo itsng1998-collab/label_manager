@@ -278,6 +278,10 @@ Flutter가 `PATH`에 등록된 PowerShell에서 루트의 [Update-FlutterDepende
 - 모든 관리 대상 빌드 스크립트의 최소 버전은 **Windows PowerShell 5.1**입니다. PowerShell 7 전용 구문/명령에 의존하지 않으며, 5.1 미만은 시작 시 요구 버전을 안내하고 중단합니다. Windows PowerShell 5.0/4.0/2.0은 지원하지 않습니다.
 - 검증: `powershell -NoProfile -File tools/test_build_environment.ps1` 및 `powershell -NoProfile -File tools/test_windows_release.ps1`. PowerShell 7에서는 실행기만 `pwsh`로 바꿉니다. 격리 테스트이므로 실제 도구 설치나 앱/DB 실행은 하지 않습니다.
 
+### VS Code에서 Windows Release 빌드 후 실행
+
+VS Code의 Microsoft **C/C++** 확장(`ms-vscode.cpptools`)을 설치하고, **실행 및 디버그**에서 **Flutter (Windows) Release - Build and Run**을 선택한 뒤 **실행 → 디버깅 없이 실행**(`Ctrl+F5`)을 선택합니다. Windows Release 빌드와 번들 검증을 마친 뒤 생성된 앱을 실행합니다. **Build: Windows Release** 작업(`Ctrl+Shift+B`)과 패키징은 기존처럼 앱을 실행하지 않습니다.
+
 ## 배포 작성 (Windows)
 PowerShell에서 아래 순서로 실행하고, **1단계가 성공한 경우에만** 2단계를 실행합니다.
 
