@@ -2,7 +2,9 @@
 $ErrorActionPreference = 'Stop'
 Push-Location $PSScriptRoot
 try {
-  & (Join-Path $PSScriptRoot 'flutter.ps1') -RootOnly build apk --release --target-platform=android-arm64
+  . (Join-Path $PSScriptRoot 'tools\build_environment.ps1')
+  $flutter = Initialize-BuildEnvironment -ProjectRoot $PSScriptRoot -Target Android -Configuration Release
+  & $flutter build apk --release --target-platform=android-arm64
   if ($LASTEXITCODE -ne 0) { throw "Android build failed: exit=$LASTEXITCODE" }
 
 # 1. pubspec.yaml 에서 version 줄을 찾아서 순수 버전 문자열(예: 1.2.3)만 추출

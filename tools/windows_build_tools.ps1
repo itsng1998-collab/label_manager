@@ -124,12 +124,12 @@ Automatic installation is supported only on Windows 10/11 environments where win
 
 Please either:
 1. Run this project on a Windows 10/11 PC with winget enabled, then rerun:
-   .\flutter.ps1 pub get
+   .\tools\prepare_build.ps1 -Target WindowsTools
 
 or
 
 2. Manually install Visual Studio Build Tools $($Requirement.ToolsetYear) with Desktop development with C++ workload, then rerun:
-   .\flutter.ps1 pub get
+   .\tools\prepare_build.ps1 -Target WindowsTools
 "@
     }
 

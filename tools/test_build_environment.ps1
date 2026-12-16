@@ -382,7 +382,7 @@ function Initialize-BuildEnvironment {
             }
         }
     }
-    foreach ($relative in @('build_windows.ps1', 'build_android.ps1', 'flutter.ps1', 'inno_setup_installer.ps1',
+    foreach ($relative in @('build_windows.ps1', 'build_android.ps1', 'Update-FlutterDependencies.ps1', 'inno_setup_installer.ps1',
         'tools\build_environment.ps1', 'tools\prepare_build.ps1', 'tools\windows_build_tools.ps1',
         'tools\inno_setup_tools.ps1', 'tools\windows_release.ps1', 'tools\build_native_freetype.ps1',
         'tools\build_native_rtf_xlsx.ps1')) {

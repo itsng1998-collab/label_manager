@@ -30,7 +30,7 @@ function Invoke-Packaging {
 
 try {
     [void](New-Item (Join-Path $temp 'tools') -ItemType Directory -Force)
-    foreach ($relative in @('build_windows.ps1', 'flutter.ps1', 'inno_setup_installer.ps1',
+    foreach ($relative in @('build_windows.ps1', 'build_android.ps1', 'inno_setup_installer.ps1',
         'inno_setup_installer.iss', 'tools\windows_release.ps1', 'tools\inno_setup_tools.ps1',
         'tools\installer_prerequisites.ps1', 'tools\build_environment.ps1')) {
         Copy-Item (Join-Path $projectRoot $relative) (Join-Path $temp $relative)
@@ -424,19 +424,28 @@ function Ensure-WindowsBuildTools {
     [System.IO.File]::WriteAllText((Join-Path $temp 'tools\build_environment.ps1'), @'
 function Initialize-BuildEnvironment {
     param($ProjectRoot, $Target, $Configuration)
+    if ($Target -notin @('Windows', 'Android') -or $Configuration -ne 'Release') {
+        throw "Unexpected build environment: $Target $Configuration"
+    }
     return Join-Path $ProjectRoot 'flutter.bat'
 }
 '@, $utf8)
-    [System.IO.File]::WriteAllText($launcher, "@echo off`r`necho args=%*`r`nexit /b 0`r`n", $utf8)
-    [void](New-Item (Join-Path $temp '.tmp') -ItemType Directory -Force)
-    [System.IO.File]::WriteAllText((Join-Path $temp '.tmp\flutter_launcher_path.txt'), $launcher, $utf8)
+    [System.IO.File]::WriteAllText($launcher, "@echo off`r`necho args=%*`r`necho cwd=%CD%`r`nexit /b 0`r`n", $utf8)
     [System.IO.File]::WriteAllText((Join-Path $temp 'version.txt'), '1.0.0', $utf8)
     $buildOutput = & $shell -NoProfile -File (Join-Path $temp 'build_windows.ps1') 2>&1 | Out-String
-    Assert-Test ($LASTEXITCODE -eq 0 -and $buildOutput -match 'Flutter target 1/1: root' -and
-        $buildOutput -match 'args=build windows --release' -and
-        $buildOutput -notmatch 'Flutter target .*third_party') "root-only x64 Release build ($($buildOutput.Trim()))"
+    Assert-Test ($LASTEXITCODE -eq 0 -and
+        ($buildOutput -split '\r?\n' -match '^args=') -join ',' -eq 'args=build windows --release' -and
+        ($buildOutput -split '\r?\n' -match '^cwd=') -join ',' -eq "cwd=$temp") 'root-only x64 Release build'
     Assert-Test ((Get-Content (Join-Path $temp 'version.txt') -Raw) -eq '1.2.3' -and
         (Get-Content (Join-Path $release 'vcruntime140.dll') -Raw) -eq 'runtime fixture') 'successful build copies CRT and updates version.txt'
+    $apkDir = Join-Path $temp 'build\app\outputs\flutter-apk'
+    [void](New-Item $apkDir -ItemType Directory -Force)
+    [System.IO.File]::WriteAllText((Join-Path $apkDir 'app-release.apk'), 'apk fixture', $utf8)
+    $buildOutput = & $shell -NoProfile -File (Join-Path $temp 'build_android.ps1') 2>&1 | Out-String
+    Assert-Test ($LASTEXITCODE -eq 0 -and
+        ($buildOutput -split '\r?\n' -match '^args=') -join ',' -eq 'args=build apk --release --target-platform=android-arm64' -and
+        ($buildOutput -split '\r?\n' -match '^cwd=') -join ',' -eq "cwd=$temp" -and
+        (Get-Content (Join-Path $temp 'installer\LabelManager.v1.2.3.apk') -Raw) -eq 'apk fixture') "root-only Android ARM64 Release build ($($buildOutput.Trim()))"
     [System.IO.File]::WriteAllText($launcher, "@echo off`r`nexit /b 9`r`n", $utf8)
     [System.IO.File]::WriteAllText((Join-Path $temp 'version.txt'), '1.0.0', $utf8)
     $buildOutput = & $shell -NoProfile -File (Join-Path $temp 'build_windows.ps1') 2>&1 | Out-String

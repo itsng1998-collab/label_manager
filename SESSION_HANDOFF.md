@@ -1,5 +1,8 @@
 # SESSION HANDOFF
 
+## 완료: Flutter 실행 래퍼 제거 (2.6.4)
+- `flutter.ps1`을 삭제하고 Windows·Android 릴리스 빌드가 공통 환경 준비에서 반환한 Flutter 실행 파일을 직접 사용하도록 변경. 실제 SDK 설치나 앱 빌드는 수행하지 않고 격리 테스트로 검증. 2.6.3→2.6.4 PATCH(빌드 스크립트 정리).
+
 ## 완료: 자동 커밋 메시지 한글화 규칙 (2.6.3)
 - [SESSION_RULES.md](SESSION_RULES.md)에 자동 커밋의 제목과 본문을 한글로 작성하는 규칙을 추가. 2.6.2→2.6.3 PATCH(문서 규칙 변경, 앱 동작 변경 없음).
 
